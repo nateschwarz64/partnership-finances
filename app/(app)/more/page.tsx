@@ -34,7 +34,6 @@ export default function More() {
       <h1>More</h1>
       <div className="row-list">
         <Link className="li" href="/more/accounts/"><div className="grow"><div className="t">Bank accounts</div><div className="sub">Names and last 4 digits</div></div></Link>
-        <Link className="li" href="/more/home-base/"><div className="grow"><div className="t">Bring in Home Base</div><div className="sub">One time: 2026 purchases, categories, partners and gifts from the old Sheet</div></div></Link>
       </div>
       {reset && (
         <form onSubmit={save} style={{ display: "grid", gap: 8 }}>
