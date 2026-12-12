@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useMixedStores, useStoreNames } from "@/lib/stores";
+import { setFlag } from "@/lib/flags";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
@@ -91,6 +92,11 @@ export default function Sort() {
       }
     }
     refreshAll();
+  }
+
+  async function flagRow(t: Tx) {
+    const r = await setFlag(t.id, !t.flagged_at, t.flag_note);
+    if (r) txs.set((txs.data ?? []).map((x) => (x.id === t.id ? { ...x, ...r } : x)));
   }
 
   async function saveNote(id: string, note: string) {
@@ -192,7 +198,7 @@ export default function Sort() {
         <SwipeSort rows={rows} funds={funds.data ?? []} cats={cats.data ?? []} name={store.name} fact={fact} receiptFor={receiptFor}
           onApply={(id, f, c) => apply([id], f, c)} onRemoveRepeat={dropRepeat} onSplit={setSplitting}
           mixed={(t) => (mixedStores.isMixed(t) ? mixedStores.picks(t) : null)} onNote={saveNote}
-          onToggleMixed={(t) => mixedStores.toggle(t, () => txs.reload())} />
+          onToggleMixed={(t) => mixedStores.toggle(t, () => txs.reload())} onFlag={flagRow} />
       )}
 
       {mode !== "swipe" && sel.size > 0 && (
@@ -241,6 +247,7 @@ export default function Sort() {
                         <span className="muted">
                           {!r.fund_id && r.guess_fund_id && <>Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button> </>}
                           <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setSplitting(r); }}>Split</button>
+                          <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); flagRow(r); }}>{r.flagged_at ? "🚩 Unflag" : "🚩 Flag"}</button>
                           {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => apply([r.id], f, c)} />}
                           {receiptFor.get(r.id) ? <ViewReceipt path={receiptFor.get(r.id)!} /> : <AttachReceipt txId={r.id} onDone={() => receipts.reload()} />}
                         </span>

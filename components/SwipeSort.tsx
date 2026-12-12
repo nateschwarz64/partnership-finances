@@ -8,11 +8,11 @@ import { Occasions } from "@/components/Occasions";
 import type { MixPick } from "@/lib/stores";
 
 // One purchase at a time. Swipe right to take the guess, left (or Pick) to choose.
-export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit, mixed, onNote, onToggleMixed }: {
+export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit, mixed, onNote, onToggleMixed, onFlag }: {
   rows: Tx[]; funds: Fund[]; cats: Category[]; name: (t: Tx) => string; fact: (t: Tx) => string | null;
   receiptFor: Map<string, string>; onApply: (id: string, fund: string, cat: string | null) => void;
   onRemoveRepeat: (id: string) => void; onSplit: (t: Tx) => void;
-  mixed: (t: Tx) => MixPick[] | null; onNote: (id: string, note: string) => void; onToggleMixed: (t: Tx) => void;
+  mixed: (t: Tx) => MixPick[] | null; onNote: (id: string, note: string) => void; onToggleMixed: (t: Tx) => void; onFlag: (t: Tx) => void;
 }) {
   const [later, setLater] = useState<string[]>([]);
   const [dx, setDx] = useState(0);
@@ -53,7 +53,8 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
         onPointerMove={(e) => { if (start.current !== null) setDx(e.clientX - start.current); }}
         onPointerUp={end} onPointerCancel={() => { start.current = null; setDx(0); }}>
         <div className="small muted">{shortDate(tx.tx_date)}</div>
-        <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2 }}>{name(tx)}</div>
+        <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2 }}>{tx.flagged_at ? "🚩 " : ""}{name(tx)}</div>
+        {tx.flag_note && <div className="small" style={{ color: "var(--amb)" }}>🚩 {tx.flag_note}</div>}
         <div className="num" style={{ fontSize: 30, fontWeight: 800, color: tx.amount_cents > 0 ? "var(--grn)" : undefined }}>{tx.amount_cents > 0 ? "+" : ""}{money(tx.amount_cents)}</div>
         <div className="small muted" style={{ overflowWrap: "anywhere" }}>{tx.description}</div>
         {line && <div className="small" style={{ background: "var(--acc-s)", borderRadius: 10, padding: "6px 10px" }}>{line}</div>}
@@ -89,6 +90,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
           <button className="btn" onClick={() => setPicking(true)}>Pick</button>
           {tx.amount_cents < 0 && <button className="btn" onClick={() => onSplit(tx)}>Split</button>}
           {tx.amount_cents < 0 && <Occasions cats={cats} size="" onPick={(f, c) => { onApply(tx.id, f, c); reset(); }} />}
+          <button className="btn ghost" onClick={() => { onFlag(tx); skip(); }}>🚩 Flag</button>
           <button className="btn ghost" onClick={skip}>Later</button>
         </div>
       ) : null}
