@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { href } from "@/lib/paths";
 
 export default function More() {
   const [pw, setPw] = useState("");
@@ -15,7 +16,7 @@ export default function More() {
   }
   async function signOut() {
     await supabase().auth.signOut();
-    location.href = "/login";
+    location.href = href("/login/");
   }
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { href } from "@/lib/paths";
 
 type Mode = "signin" | "create" | "forgot";
 
@@ -18,11 +19,14 @@ export default function Login() {
     const h = new URLSearchParams(location.hash.slice(1));
     const access_token = h.get("access_token"), refresh_token = h.get("refresh_token");
     if (h.get("error_description")) setMsg({ text: `${h.get("error_description")}. Use "Forgot password" to get a fresh link.` });
-    if (!access_token || !refresh_token) return;
+    if (!access_token || !refresh_token) {
+      supabase().auth.getSession().then(({ data }: { data: { session: unknown } }) => { if (data.session) location.replace(href("/")); });
+      return;
+    }
     supabase().auth.setSession({ access_token, refresh_token }).then(({ error }: { error: { message: string } | null }) => {
       if (error) return setMsg({ text: error.message });
       const type = h.get("type");
-      location.replace(type === "recovery" || type === "invite" || type === "signup" ? "/more?reset=1" : "/");
+      location.replace(href(type === "recovery" || type === "invite" || type === "signup" ? "/more/?reset=1" : "/"));
     });
   }, []);
 
@@ -41,15 +45,15 @@ export default function Login() {
       if (mode === "signin") {
         const { error } = await sb.auth.signInWithPassword({ email: addr, password });
         if (error) return setMsg({ text: error.message === "Invalid login credentials" ? "Email or password doesn't match. First time? Create your password below." : error.message });
-        window.location.href = "/";
+        window.location.href = href("/");
       } else if (mode === "create") {
         if (password.length < 8) return setMsg({ text: "Use at least 8 characters." });
-        const { data, error } = await sb.auth.signUp({ email: addr, password, options: { emailRedirectTo: `${location.origin}/auth/callback` } });
+        const { data, error } = await sb.auth.signUp({ email: addr, password, options: { emailRedirectTo: `${location.origin}${href("/login/")}` } });
         if (error) return setMsg({ text: error.message });
-        if (data.session) window.location.href = "/";
+        if (data.session) window.location.href = href("/");
         else setMsg({ ok: true, text: "Check your email for a confirmation link, then come back and sign in." });
       } else {
-        const { error } = await sb.auth.resetPasswordForEmail(addr, { redirectTo: `${location.origin}/auth/callback?next=/more%3Freset%3D1` });
+        const { error } = await sb.auth.resetPasswordForEmail(addr, { redirectTo: `${location.origin}${href("/login/")}` });
         if (error) return setMsg({ text: error.message });
         setMsg({ ok: true, text: "If that email is on the list, a reset link is on its way." });
       }
