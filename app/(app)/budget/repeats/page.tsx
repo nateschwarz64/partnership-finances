@@ -34,7 +34,7 @@ export default function Repeats() {
   async function keep(t: Tx) {
     held.set(rows.filter((r) => r.id !== t.id));
     const { error } = await supabase().from("pf_transactions").update({ status: "to_sort", duplicate_of: null }).eq("id", t.id);
-    if (error) { toast(error.message); held.reload(); } else { toast("Kept both. It's in To sort now"); refreshAll(); }
+    if (error) { toast(error.message); held.reload(); } else { toast("Not a repeat. It's in To sort now"); refreshAll(); }
   }
 
   const Side = ({ t, label }: { t: Tx; label: string }) => (
@@ -73,7 +73,7 @@ export default function Repeats() {
               {hints.length > 0 && <div className="small" style={{ background: "var(--acc-s)", borderRadius: 10, padding: "6px 10px" }}>{hints.join(" ")}</div>}
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 <button className="btn pri" onClick={() => remove(t)}>Same thing: remove the new one</button>
-                <button className="btn" onClick={() => keep(t)}>Both are real</button>
+                <button className="btn" onClick={() => keep(t)}>Not a repeat</button>
               </div>
             </div>
           );

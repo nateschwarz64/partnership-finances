@@ -84,7 +84,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
       {repeat ? (
         <div className="btn-row" style={{ justifyContent: "center" }}>
           <button className="btn pri" onClick={() => { onRemoveRepeat(tx.id); reset(); }}>Remove the repeat</button>
-          <button className="btn" onClick={() => setPicking(true)}>It&apos;s real, sort it</button>
+          <button className="btn" onClick={() => setPicking(true)}>Not a repeat, sort it</button>
           <button className="btn ghost" onClick={skip}>Later</button>
         </div>
       ) : !picking ? (
