@@ -4,6 +4,6 @@ export type Account = { id: string; name: string; kind: string; last4: string | 
 export type Tx = {
   id: string; account_id: string | null; tx_date: string; month: string; amount_cents: number; description: string; memo: string | null;
   payee_key: string; fund_id: string | null; category_id: string | null; guess_fund_id: string | null; guess_category_id: string | null;
-  status: "to_sort" | "sorted" | "review"; duplicate_of: string | null; source: string; note: string | null;
+  status: "to_sort" | "sorted" | "review" | "split"; duplicate_of: string | null; source: string; note: string | null;
 };
 export type FundMonth = { month: string; fund_id: string; slug: string; name: string; color: string | null; icon: string | null; sort: number; budget_cents: number; spent_cents: number; purchases: number; pct_spent: number | null; pct_month: number };
