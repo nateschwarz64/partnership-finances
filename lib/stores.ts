@@ -25,3 +25,30 @@ export function useStoreNames() {
   }
   return { name, rename };
 }
+
+export type MixPick = { payee_key: string; fund_id: string; category_id: string; n: number };
+
+// Stores that are different every time (Amazon): no single guess, just where they usually go.
+export function useMixedStores() {
+  const keys = useQuery<{ payee_key: string }[]>("mixed_stores", (sb) => sb.from("pf_mixed_stores").select("payee_key"));
+  const mixq = useQuery<MixPick[]>("store_mix", (sb) => sb.from("pf_v_store_mix").select("payee_key,fund_id,category_id,n"));
+  const set = useMemo(() => new Set((keys.data ?? []).map((r) => r.payee_key)), [keys.data]);
+  const isMixed = (t: { payee_key: string }) => !!t.payee_key && set.has(t.payee_key);
+  const picks = (t: { payee_key: string }) => (mixq.data ?? []).filter((m) => m.payee_key === t.payee_key).sort((a, b) => b.n - a.n).slice(0, 4);
+  async function toggle(t: { payee_key: string }, onChanged?: () => void) {
+    if (!t.payee_key) return;
+    const sb = supabase();
+    if (isMixed(t)) {
+      const { error } = await sb.from("pf_mixed_stores").delete().eq("payee_key", t.payee_key);
+      if (error) return toast(error.message);
+      toast("Guesses are back on for this store");
+    } else {
+      const { error } = await sb.from("pf_mixed_stores").insert({ payee_key: t.payee_key });
+      if (error) return toast(error.message);
+      await sb.from("pf_transactions").update({ guess_fund_id: null, guess_category_id: null }).eq("payee_key", t.payee_key).in("status", ["to_sort", "review"]);
+      toast("Got it: no guesses for this store, just where it usually goes");
+    }
+    keys.reload(); mixq.reload(); onChanged?.();
+  }
+  return { isMixed, picks, toggle };
+}
