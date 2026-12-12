@@ -1,9 +1,27 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { receiptUrl, saveReceipt } from "@/lib/receipts";
+import { checkPhoto, readTotal, receiptUrl, saveReceipt } from "@/lib/receipts";
 import { refreshAll, toast } from "@/lib/data";
 
 const today = () => new Date().toLocaleDateString("en-CA");
+
+// The photo you just took, big enough to judge, with a gentle note if it looks dark or blurry.
+function PhotoCheck({ file, url, onRetake }: { file: File; url: string; onRetake: () => void }) {
+  const [q, setQ] = useState<{ dark: boolean; blurry: boolean } | null>(null);
+  useEffect(() => { let on = true; setQ(null); checkPhoto(file).then((r) => on && setQ(r)); return () => { on = false; }; }, [file]);
+  const issue = q?.dark ? "This looks a bit dark." : q?.blurry ? "This might be a little blurry." : null;
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <a href={url} target="_blank" rel="noreferrer" title="See it full size">
+        <img src={url} alt="Receipt" style={{ width: "100%", maxHeight: "50vh", objectFit: "contain", borderRadius: 8, background: "var(--bg)" }} />
+      </a>
+      <div className="small muted">Tap the photo to zoom in and check the total and the store name are readable.</div>
+      {issue && <div className="small" style={{ background: "var(--amb-s)", borderRadius: 10, padding: "6px 10px" }}>
+        {issue} Retake it if the total is hard to read. <button className="btn sm" onClick={onRetake}>📷 Retake</button></div>}
+      {q && !issue && <div className="small" style={{ color: "var(--grn)" }}>✓ Looks clear</div>}
+    </div>
+  );
+}
 
 // Snap a receipt right after buying. The amount is optional but lets it find its purchase.
 export function SnapReceipt({ className = "btn" }: { className?: string }) {
@@ -14,10 +32,25 @@ export function SnapReceipt({ className = "btn" }: { className?: string }) {
   const [on, setOn] = useState(today());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
 
   function pick(f: File | undefined) {
     if (!f) return;
-    setFile(f); setPreview(URL.createObjectURL(f)); setAmount(""); setNote(""); setOn(today());
+    const retake = !!file;
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(f); setPreview(URL.createObjectURL(f));
+    if (!retake) { setAmount(""); setNote(""); setOn(today()); }
+    if (input.current) input.current.value = "";
+  }
+  async function readIt() {
+    if (!file) return;
+    setReading(true);
+    try {
+      const c = await readTotal(file);
+      if (c) { setAmount((c / 100).toFixed(2)); toast("Found the total. Check it matches the receipt"); }
+      else toast("Couldn't find the total. Type it in, or skip it");
+    } catch { toast("Couldn't read it this time. Type the total, or skip it"); }
+    setReading(false);
   }
   function close() { if (preview) URL.revokeObjectURL(preview); setFile(null); setPreview(null); if (input.current) input.current.value = ""; }
   async function save() {
@@ -41,14 +74,15 @@ export function SnapReceipt({ className = "btn" }: { className?: string }) {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <header><h2>Receipt</h2><button className="btn ghost sm" onClick={close}>Close</button></header>
             <div className="body">
-              {preview && <img src={preview} alt="Receipt" style={{ maxHeight: 260, objectFit: "contain", borderRadius: 8 }} />}
+              {preview && <PhotoCheck file={file} url={preview} onRetake={() => input.current?.click()} />}
               <label className="small">Total on the receipt (optional, helps it find the purchase)
-                <input className="input num" inputMode="decimal" placeholder="$0.00" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+                <input className="input num" inputMode="decimal" placeholder="$0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
               </label>
+              {!amount && <button className="btn ghost sm" style={{ justifySelf: "start" }} disabled={reading} onClick={readIt}>{reading ? "Reading the receipt…" : "🔎 Read the total for me"}</button>}
               <label className="small">Date<input className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></label>
               <label className="small">Note (optional)<input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Costco: food, diapers, a lamp" /></label>
             </div>
-            <footer><button className="btn" onClick={close}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></footer>
+            <footer><button className="btn" onClick={() => input.current?.click()}>Retake</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></footer>
           </div>
         </div>
       )}
@@ -56,20 +90,38 @@ export function SnapReceipt({ className = "btn" }: { className?: string }) {
   );
 }
 
-// Add a receipt straight to one purchase.
+// Add a receipt straight to one purchase: check the photo, then save.
 export function AttachReceipt({ txId, onDone }: { txId: string; onDone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function pick(f: File | undefined) {
+  function pick(f: File | undefined) {
     if (!f) return;
+    if (url) URL.revokeObjectURL(url);
+    setFile(f); setUrl(URL.createObjectURL(f));
+    if (input.current) input.current.value = "";
+  }
+  function close() { if (url) URL.revokeObjectURL(url); setFile(null); setUrl(null); }
+  async function save() {
+    if (!file) return;
     setBusy(true);
-    try { await saveReceipt(f, { tx_id: txId }); toast("Receipt added"); onDone(); } catch (e) { toast((e as Error).message); }
+    try { await saveReceipt(file, { tx_id: txId }); toast("Receipt added"); onDone(); close(); } catch (e) { toast((e as Error).message); }
     setBusy(false);
   }
   return (
     <>
-      <button className="btn ghost sm" disabled={busy} onClick={(e) => { e.stopPropagation(); input.current?.click(); }}>{busy ? "Adding…" : "Add receipt"}</button>
+      <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); input.current?.click(); }}>Add receipt</button>
       <input ref={input} type="file" accept="image/*" hidden onClick={(e) => e.stopPropagation()} onChange={(e) => pick(e.target.files?.[0])} />
+      {file && url && (
+        <div className="scrim center" onClick={(e) => { e.stopPropagation(); close(); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <header><h2>Receipt</h2><button className="btn ghost sm" onClick={close}>Close</button></header>
+            <div className="body"><PhotoCheck file={file} url={url} onRetake={() => input.current?.click()} /></div>
+            <footer><button className="btn" onClick={() => input.current?.click()}>Retake</button><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Use this photo"}</button></footer>
+          </div>
+        </div>
+      )}
     </>
   );
 }
