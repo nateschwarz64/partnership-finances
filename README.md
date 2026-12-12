@@ -2,7 +2,7 @@
 
 Nate and Janessa's partner support and family budget app. It replaces the "Home Base" Apps Script app (and before that, two AppSheet apps).
 
-- **App:** Next.js 15 on Netlify (free), deployed from this repo. Every pull request gets its own preview link; merging to `main` deploys.
+- **App:** Next.js 15 as a static site on GitHub Pages (free), deployed from this repo on every merge to `main`.
 - **Data and logins:** Supabase, shared with Home HQ (one household login for both apps). Free tier.
 - **Imports:** an Apps Script job on Nate's Google account reads bank alert emails hourly and sends new purchases to Supabase (`importer/`). Monthly statement CSVs are a check for anything alerts missed.
 
@@ -13,3 +13,13 @@ Proposal: https://claude.ai/artifact/ESA9PJ7qspp6rCvY3TkmHe
 1. Budget core: funds, categories, purchases, fund rings, To sort, email importer, monthly statement check.
 2. Partners: partners, gifts, support goal, tasks, message templates, weekly check-in.
 3. Month end and planning: guided close, plan next month, bills, savings goals, accounts.
+
+## Deploy (GitHub Pages)
+
+The site is a static build served at https://nateschwarz64.github.io/partnership-finances/. Every merge to `main` runs `.github/workflows/deploy.yml`. The repo is public: it holds no secrets (the Supabase publishable key is meant to be public), and the data is protected by the household login and row-level security in Supabase.
+
+Supabase → Authentication → URL Configuration lists `https://nateschwarz64.github.io/partnership-finances/login/` under Redirect URLs so confirmation and reset emails come back here.
+
+## Database
+
+Migrations live in `supabase/migrations/` (numbered from 0101 so they never clash with Home HQ's) and are applied to the shared Supabase project. All tables and functions start with `pf_`.

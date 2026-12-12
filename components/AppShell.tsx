@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { Toaster } from "./ui";
 
 // Four places, in the order the week flows: what's next, money, people, the rest.
 const NAV = [
@@ -27,6 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="bottom-nav">
         {NAV.map((n) => <Link key={n.href} href={n.href} className={on(n.href) ? "on" : ""}><Icon name={n.icon} />{n.label}</Link>)}
       </nav>
+      <Toaster />
     </>
   );
 }
