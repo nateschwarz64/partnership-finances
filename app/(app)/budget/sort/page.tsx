@@ -73,7 +73,16 @@ export default function Sort() {
     txs.set(rows.filter((r) => !ids.includes(r.id) || !done).map((r) => (ids.includes(r.id) ? { ...r, fund_id: fundId, category_id: catId } : r)));
     setSel(new Set());
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
-    if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); } else { if (ids.length > 1) toast(`Sorted ${ids.length}`); refreshAll(); }
+    if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); return; }
+    if (ids.length > 1) toast(`Sorted ${ids.length}`);
+    // Gifts set aside for someone: note who gave each one, for thank-yous.
+    if (f?.kind === "held") {
+      for (const r of all.filter((x) => ids.includes(x.id) && x.amount_cents > 0)) {
+        const giver = window.prompt(`Who gave the ${money(r.amount_cents)} (${shortDate(r.tx_date)})?`)?.trim();
+        if (giver) await supabase().from("pf_fund_gifts").insert({ fund_id: f.id, tx_id: r.id, giver, amount_cents: r.amount_cents, gift_date: r.tx_date });
+      }
+    }
+    refreshAll();
   }
 
   async function acceptGuesses() {
