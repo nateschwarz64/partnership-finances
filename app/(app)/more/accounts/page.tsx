@@ -43,20 +43,22 @@ export default function Accounts() {
       <h1>Bank accounts</h1>
       <p className="small muted">Add the last 4 digits of each card or account, as they appear in alert emails. For a card, the balance is what you owe.</p>
       {(accts.data ?? []).map((a) => (
-        <div key={a.id} className="btn-row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-          <label className="field" style={{ flex: 1 }}><span>Name</span><input className="input" value={val(a, "name")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], name: e.target.value } })} /></label>
-          <label className="field" style={{ width: 130 }}><span>Type</span><select className="input" value={val(a, "kind")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], kind: e.target.value } })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label className="field" style={{ width: 90 }}><span>Last 4</span><input className="input num" inputMode="numeric" maxLength={4} value={val(a, "last4")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], last4: e.target.value.replace(/\D/g, "") } })} /></label>
-          <label className="field" style={{ width: 130 }}><span>Balance today</span><input className="input num" inputMode="decimal" placeholder={a.balance_cents === null ? "" : (a.balance_cents / 100).toFixed(2)} value={bal[a.id] ?? ""}
+        <div key={a.id} className="acct">
+          <label className="field wide"><span>Name</span><input className="input" value={val(a, "name")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], name: e.target.value } })} /></label>
+          <label className="field"><span>Type</span><select className="input" value={val(a, "kind")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], kind: e.target.value } })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="field"><span>Last 4</span><input className="input num" inputMode="numeric" maxLength={4} value={val(a, "last4")} onChange={(e) => setEdit({ ...edit, [a.id]: { ...edit[a.id], last4: e.target.value.replace(/\D/g, "") } })} /></label>
+          <label className="field"><span>Balance today</span><input className="input num" inputMode="decimal" placeholder={a.balance_cents === null ? "" : (a.balance_cents / 100).toFixed(2)} value={bal[a.id] ?? ""}
             onChange={(e) => { setBal({ ...bal, [a.id]: e.target.value }); const c = Math.round(Number(e.target.value.replace(/[$,\s]/g, "")) * 100); setEdit({ ...edit, [a.id]: { ...edit[a.id], balance_cents: isNaN(c) ? null : Math.abs(c), balance_on: new Date().toISOString().slice(0, 10) } }); }} /></label>
-          <button className="btn sm" disabled={!edit[a.id]} onClick={() => save(a)}>Save</button>
-          <button className="btn ghost sm" onClick={() => remove(a)}>Remove</button>
+          <div className="btn-row wide">
+            <button className="btn pri sm" disabled={!edit[a.id]} onClick={() => save(a)}>Save</button>
+            <button className="btn ghost sm" onClick={() => remove(a)}>Remove</button>
+          </div>
         </div>
       ))}
-      <div className="btn-row" style={{ alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-        <label className="field" style={{ flex: 1 }}><span>New account</span><input className="input" value={newName} placeholder="e.g. Janessa Savings" onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
-        <label className="field" style={{ width: 130 }}><span>Type</span><select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <button className="btn pri sm" onClick={add}>Add</button>
+      <div className="acct">
+        <label className="field wide"><span>New account</span><input className="input" value={newName} placeholder="e.g. Janessa Savings" onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
+        <label className="field"><span>Type</span><select className="input" value={newKind} onChange={(e) => setNewKind(e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <div className="btn-row" style={{ alignItems: "flex-end" }}><button className="btn pri sm" onClick={add}>Add account</button></div>
       </div>
     </div>
   );
