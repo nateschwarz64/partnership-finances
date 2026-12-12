@@ -75,7 +75,7 @@ function parseAlert(subject, body, from, sent) {
     /\b(?:at|to|from)\s+([A-Z0-9][A-Z0-9 &'.*#-]{2,40})(?:\s+on\b|\s+for\b|\.|\n)/,  // "... at TARGET on 12/01"
     /\bDescription\s*[:\n]\s*(.+)/i
   ]);
-  var last4 = pick_(text, [/ending in\s*\(?\.{0,3}(\d{4})/i, /\(\.\.\.(\d{4})\)/, /account\s*(?:ending|\*+|x+)\s*(\d{4})/i]);
+  var last4 = pick_(text, [/ending in\s*\(?\.{0,3}(\d{3,4})\b/i, /\(\.\.\.(\d{3,4})\)/, /account\s*(?:ending|\*+|x+|-)\s*(\d{3,4})\b/i, /(?:\*|x){2,}(\d{3,4})\b/i]);
   var when = parseWhen_(pick_(text, [/\bDate\s*[:\n]\s*(.+)/i, /\bon\s+(\w{3,9} \d{1,2}, \d{4})/, /\bon\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/])) || sent;
 
   return {
