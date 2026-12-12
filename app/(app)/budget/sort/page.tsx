@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
@@ -8,6 +9,9 @@ import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
 import { AttachReceipt, ViewReceipt } from "@/components/Receipts";
+import { SwipeSort } from "@/components/SwipeSort";
+import { Confetti } from "@/components/Confetti";
+import { doneLine, factFor, type Contender, type FactLine, type War } from "@/lib/funfacts";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
 // Guesses come from what you've sorted before and from expected bills.
@@ -22,6 +26,31 @@ export default function Sort() {
   const receipts = useQuery<{ tx_id: string; path: string }[]>("receipts_tx", (sb) => sb.from("pf_receipts").select("tx_id,path").not("tx_id", "is", null));
   const receiptFor = useMemo(() => new Map((receipts.data ?? []).map((r) => [r.tx_id, r.path])), [receipts.data]);
   const store = useStoreNames();
+  // Swipe on phones, table on bigger screens; either can be switched.
+  const [mode, setMode] = useState<"swipe" | "table" | null>(null);
+  useEffect(() => { setMode((m) => m ?? (window.innerWidth < 760 ? "swipe" : "table")); }, []);
+  const yearStart = `${new Date().getFullYear()}-01-01`;
+  const factLines = useQuery<FactLine[]>(`fact_lines:${yearStart}`, (sb) => sb.from("pf_transactions").select("payee_key,amount_cents,tx_date")
+    .is("split_of", null).neq("status", "review").lt("amount_cents", 0).gte("tx_date", yearStart).limit(10000));
+  const wars = useQuery<War[]>("wars", (sb) => sb.from("pf_wars").select("*").order("sort"));
+  const cons = useQuery<Contender[]>("war_contenders", (sb) => sb.from("pf_war_contenders").select("*"));
+  const fact = (t: Tx) => factFor({ ...t, name: store.name(t) }, factLines.data ?? [], wars.data ?? [], cons.data ?? []);
+  // Celebrate once when the list goes from something to nothing while you're here.
+  const hadRows = useRef(false);
+  const [party, setParty] = useState<string | null>(null);
+  useEffect(() => {
+    const n = txs.data?.length ?? 0;
+    if (n > 0) hadRows.current = true;
+    else if (txs.data && hadRows.current) {
+      hadRows.current = false;
+      const leaders = (wars.data ?? []).map((w) => {
+        const t = (cons.data ?? []).filter((c) => c.war_id === w.id).map((c) => ({ c, n: (factLines.data ?? []).filter((l) => l.payee_key.includes(c.match)).length })).sort((a, b) => b.n - a.n);
+        return t.length > 1 && t[0].n > t[1].n ? `${t[0].c.label} still leads ${w.name}. 👑` : null;
+      }).filter(Boolean) as string[];
+      setParty(doneLine(leaders));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txs.data]);
   const [order, setOrder] = useState<"date" | "store" | "amount">("date");
   const all = txs.data ?? [];
   // Sorting by store puts all the Chick-fil-A lines (etc.) together so you can tick them as a group.
@@ -44,7 +73,7 @@ export default function Sort() {
     txs.set(rows.filter((r) => !ids.includes(r.id) || !done).map((r) => (ids.includes(r.id) ? { ...r, fund_id: fundId, category_id: catId } : r)));
     setSel(new Set());
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
-    if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); } else { toast(`Sorted ${ids.length}`); refreshAll(); }
+    if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); } else { if (ids.length > 1) toast(`Sorted ${ids.length}`); refreshAll(); }
   }
 
   async function acceptGuesses() {
@@ -88,11 +117,31 @@ export default function Sort() {
     <>
       <div className="page-head">
         <div><h1>To sort</h1><p className="muted">{rows.length ? `${rows.length} waiting` : "All caught up"}</p></div>
+        {rows.length > 0 && <div className="btn-row">
+          <button className={`btn sm ${mode === "swipe" ? "pri" : ""}`} onClick={() => setMode("swipe")}>Swipe</button>
+          <button className={`btn sm ${mode === "table" ? "pri" : ""}`} onClick={() => setMode("table")}>Table</button>
+        </div>}
         {rows.some((r) => r.status === "review") && <button className="btn" onClick={dropAllRepeats}>Remove {rows.filter((r) => r.status === "review").length} repeats</button>}
         {guessed > 0 && <button className="btn pri" onClick={acceptGuesses}>Use {sel.size ? "guesses for ticked" : `all ${guessed} guesses`}</button>}
       </div>
 
-      {sel.size > 0 && (
+      {party && (
+        <>
+          <Confetti />
+          <div className="card" style={{ padding: 24, textAlign: "center", display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 40 }}>🎉</div>
+            <b style={{ fontSize: 18 }}>{party}</b>
+            <Link className="btn" href="/budget/" style={{ justifySelf: "center" }}>See the budget</Link>
+          </div>
+        </>
+      )}
+
+      {mode === "swipe" && rows.length > 0 && (
+        <SwipeSort rows={rows} funds={funds.data ?? []} cats={cats.data ?? []} name={store.name} fact={fact} receiptFor={receiptFor}
+          onApply={(id, f, c) => apply([id], f, c)} onRemoveRepeat={dropRepeat} onSplit={setSplitting} />
+      )}
+
+      {mode !== "swipe" && sel.size > 0 && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 10, position: "sticky", top: 64, zIndex: 5 }}>
           <b>{sel.size} ticked. Which fund?</b>
           <div className="btn-row" style={{ flexWrap: "wrap" }}>
@@ -109,7 +158,7 @@ export default function Sort() {
         </div>
       )}
 
-      <div className="card table-wrap">
+      {mode !== "swipe" && <div className="card table-wrap">
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr className="small muted" style={{ textAlign: "left" }}>
@@ -146,8 +195,8 @@ export default function Sort() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
-      </div>
+        {!rows.length && !party && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
+      </div>}
       {splitting && <SplitSheet tx={splitting} receipt={receiptFor.get(splitting.id) ?? null} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
         onDone={() => { txs.set(rows.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}
     </>

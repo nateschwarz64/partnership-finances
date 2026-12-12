@@ -272,3 +272,9 @@ table.dt .r { text-align: right; }
 .acct .wide { grid-column: 1 / -1; }
 @media (max-width: 520px) { .acct { grid-template-columns: 1fr 1fr; } }
 .linklike { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confetti i { position: absolute; top: -12px; border-radius: 2px; animation: confetti-fall linear forwards; }
+@keyframes confetti-fall { to { transform: translateY(105vh) rotate(720deg); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+.swipe-card { touch-action: pan-y; user-select: none; transition: transform .2s ease; will-change: transform; }
+.swipe-card.dragging { transition: none; }
