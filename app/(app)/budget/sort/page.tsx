@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
-import { useStoreNames } from "@/lib/stores";
+import { useMixedStores, useStoreNames } from "@/lib/stores";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
@@ -33,6 +33,7 @@ export default function Sort() {
   const receipts = useQuery<{ tx_id: string; path: string }[]>("receipts_tx", (sb) => sb.from("pf_receipts").select("tx_id,path").not("tx_id", "is", null));
   const receiptFor = useMemo(() => new Map((receipts.data ?? []).map((r) => [r.tx_id, r.path])), [receipts.data]);
   const store = useStoreNames();
+  const mixedStores = useMixedStores();
   // Swipe on phones, table on bigger screens; either can be switched.
   const [mode, setMode] = useState<"swipe" | "table" | null>(null);
   useEffect(() => { setMode((m) => m ?? (window.innerWidth < 760 ? "swipe" : "table")); }, []);
@@ -90,6 +91,12 @@ export default function Sort() {
       }
     }
     refreshAll();
+  }
+
+  async function saveNote(id: string, note: string) {
+    txs.set(rows.map((r) => (r.id === id ? { ...r, note: note || null } : r)));
+    const { error } = await supabase().from("pf_transactions").update({ note: note || null }).eq("id", id);
+    if (error) toast(`Didn't save the note: ${error.message}`);
   }
 
   async function undoAuto(r: Tx) {
@@ -191,7 +198,9 @@ export default function Sort() {
 
       {mode === "swipe" && rows.length > 0 && (
         <SwipeSort rows={rows} funds={funds.data ?? []} cats={cats.data ?? []} name={store.name} fact={fact} receiptFor={receiptFor}
-          onApply={(id, f, c) => apply([id], f, c)} onRemoveRepeat={dropRepeat} onSplit={setSplitting} />
+          onApply={(id, f, c) => apply([id], f, c)} onRemoveRepeat={dropRepeat} onSplit={setSplitting}
+          mixed={(t) => (mixedStores.isMixed(t) ? mixedStores.picks(t) : null)} onNote={saveNote}
+          onToggleMixed={(t) => mixedStores.toggle(t, () => txs.reload())} />
       )}
 
       {mode !== "swipe" && sel.size > 0 && (

@@ -4,12 +4,14 @@ import { money, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { ViewReceipt } from "@/components/Receipts";
 import { Occasions } from "@/components/Occasions";
+import type { MixPick } from "@/lib/stores";
 
 // One purchase at a time. Swipe right to take the guess, left (or Pick) to choose.
-export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit }: {
+export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit, mixed, onNote, onToggleMixed }: {
   rows: Tx[]; funds: Fund[]; cats: Category[]; name: (t: Tx) => string; fact: (t: Tx) => string | null;
   receiptFor: Map<string, string>; onApply: (id: string, fund: string, cat: string | null) => void;
   onRemoveRepeat: (id: string) => void; onSplit: (t: Tx) => void;
+  mixed: (t: Tx) => MixPick[] | null; onNote: (id: string, note: string) => void; onToggleMixed: (t: Tx) => void;
 }) {
   const [later, setLater] = useState<string[]>([]);
   const [dx, setDx] = useState(0);
@@ -25,6 +27,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
   const guess = tx.guess_fund_id ? `${fundById.get(tx.guess_fund_id)?.icon ?? ""} ${fundById.get(tx.guess_fund_id)?.name}${tx.guess_category_id ? ` › ${catName(tx.guess_category_id)}` : ""}` : null;
   const repeat = tx.status === "review";
   const line = fact(tx);
+  const mix = tx.amount_cents < 0 ? mixed(tx) : null;
 
   const reset = () => { setDx(0); setPicking(false); setPickFund(null); };
   const useGuess = () => { if (tx.guess_fund_id) { onApply(tx.id, tx.guess_fund_id, tx.guess_category_id); reset(); } };
@@ -54,9 +57,23 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
         <div className="small muted" style={{ overflowWrap: "anywhere" }}>{tx.description}</div>
         {line && <div className="small" style={{ background: "var(--acc-s)", borderRadius: 10, padding: "6px 10px" }}>{line}</div>}
         {repeat ? <div className="small" style={{ color: "var(--amb)", fontWeight: 700 }}>This looks like a repeat of one already here.</div>
+          : mix ? <div className="small">{name(tx)} is different every time, so no guess. Tap where it went{mix.length ? ", or Pick" : ""}.</div>
           : guess ? <div className="small">Guess: <b>{guess}</b></div> : <div className="small muted">No guess yet. Swipe either way to pick.</div>}
+        {mix && !repeat && (
+          <div onPointerDown={(e) => e.stopPropagation()} style={{ display: "grid", gap: 8 }}>
+            {mix.length > 0 && <div className="btn-row" style={{ flexWrap: "wrap" }}>
+              {mix.map((m) => <button key={m.fund_id + m.category_id} className="btn sm" onClick={() => { onApply(tx.id, m.fund_id, m.category_id); reset(); }}>
+                {fundById.get(m.fund_id)?.icon} {catName(m.category_id)}</button>)}
+            </div>}
+            <input key={tx.id} defaultValue={tx.note ?? ""} placeholder="What was it? (optional, e.g. diapers, phone case)"
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (tx.note ?? "")) onNote(tx.id, v); }}
+              style={{ fontSize: 16, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--line)" }} />
+          </div>
+        )}
         {receiptFor.get(tx.id) && <div><ViewReceipt path={receiptFor.get(tx.id)!} /></div>}
         {!picking && !repeat && <div className="small muted" style={{ textAlign: "center" }}>← pick · {guess ? "use guess →" : "pick →"}</div>}
+        {tx.amount_cents < 0 && tx.payee_key && !repeat && <button className="linklike small muted" style={{ justifySelf: "center" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onToggleMixed(tx)}>
+          {mix ? "This store is usually the same: guess again" : "Different every time? Stop guessing this store"}</button>}
       </div>
 
       {repeat ? (
