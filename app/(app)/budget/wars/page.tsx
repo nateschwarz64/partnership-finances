@@ -2,11 +2,12 @@
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
-import { money, monthKey, payee } from "@/lib/format";
+import { money, monthKey } from "@/lib/format";
+import { useStoreNames } from "@/lib/stores";
 
 type War = { id: string; name: string; sort: number };
 type Contender = { id: string; war_id: string; label: string; match: string };
-type Line = { payee_key: string; description: string; amount_cents: number };
+type Line = { payee_key: string; description: string; memo: string | null; amount_cents: number };
 type Period = "month" | "year" | "all";
 
 const COLORS = ["#0F7C6E", "#2459D6", "#B26A00", "#C8331F", "#7A3FC4", "#1E8A57"];
@@ -15,12 +16,13 @@ const COLORS = ["#0F7C6E", "#2459D6", "#B26A00", "#C8331F", "#7A3FC4", "#1E8A57"
 export default function Wars() {
   const [period, setPeriod] = useState<Period>("year");
   const [by, setBy] = useState<"visits" | "money">("visits");
+  const store = useStoreNames();
   const [editing, setEditing] = useState<string | null>(null);
   const wars = useQuery<War[]>("wars", (sb) => sb.from("pf_wars").select("*").order("sort").order("created_at"));
   const cons = useQuery<Contender[]>("war_contenders", (sb) => sb.from("pf_war_contenders").select("*").order("created_at"));
   const from = period === "month" ? monthKey() : period === "year" ? `${new Date().getFullYear()}-01-01` : "2000-01-01";
   // Bank lines as they came in (a split Costco run is still one visit).
-  const lines = useQuery<Line[]>(`war_lines:${from}`, (sb) => sb.from("pf_transactions").select("payee_key,description,amount_cents")
+  const lines = useQuery<Line[]>(`war_lines:${from}`, (sb) => sb.from("pf_transactions").select("payee_key,description,memo,amount_cents")
     .is("split_of", null).neq("status", "review").lt("amount_cents", 0).gte("tx_date", from).limit(10000));
 
   const stats = useMemo(() => {
@@ -36,9 +38,9 @@ export default function Wars() {
   // Stores to pick from, most visited first.
   const stores = useMemo(() => {
     const m = new Map<string, { name: string; n: number }>();
-    for (const l of lines.data ?? []) { if (!l.payee_key) continue; const e = m.get(l.payee_key) ?? { name: payee(l.description), n: 0 }; e.n++; m.set(l.payee_key, e); }
+    for (const l of lines.data ?? []) { if (!l.payee_key) continue; const e = m.get(l.payee_key) ?? { name: store.name(l), n: 0 }; e.n++; m.set(l.payee_key, e); }
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 300);
-  }, [lines.data]);
+  }, [lines.data, store.name]);
 
   async function addContender(war: string, key: string, label: string) {
     const { data, error } = await supabase().from("pf_war_contenders").insert({ war_id: war, match: key.toLowerCase().trim(), label: label.trim() }).select().single();

@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
-import { money, payee, shortDate } from "@/lib/format";
+import { money, shortDate } from "@/lib/format";
+import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
@@ -20,17 +21,18 @@ export default function Sort() {
   const [splitting, setSplitting] = useState<Tx | null>(null);
   const receipts = useQuery<{ tx_id: string; path: string }[]>("receipts_tx", (sb) => sb.from("pf_receipts").select("tx_id,path").not("tx_id", "is", null));
   const receiptFor = useMemo(() => new Map((receipts.data ?? []).map((r) => [r.tx_id, r.path])), [receipts.data]);
+  const store = useStoreNames();
   const [order, setOrder] = useState<"date" | "store" | "amount">("date");
   const all = txs.data ?? [];
   // Sorting by store puts all the Chick-fil-A lines (etc.) together so you can tick them as a group.
   const rows = useMemo(() => {
     const list = [...all];
-    if (order === "store") list.sort((a, b) => payee(a.description).localeCompare(payee(b.description)) || b.tx_date.localeCompare(a.tx_date));
+    if (order === "store") list.sort((a, b) => store.name(a).localeCompare(store.name(b)) || b.tx_date.localeCompare(a.tx_date));
     if (order === "amount") list.sort((a, b) => a.amount_cents - b.amount_cents);
     return list;
-  }, [all, order]);
-  const storeCount = useMemo(() => { const m = new Map<string, number>(); for (const r of all) { const k = payee(r.description); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [all]);
-  const tickStore = (name: string) => setSel(new Set(all.filter((r) => payee(r.description) === name).map((r) => r.id)));
+  }, [all, order, store.name]);
+  const storeCount = useMemo(() => { const m = new Map<string, number>(); for (const r of all) { const k = store.name(r); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [all, store.name]);
+  const tickStore = (name: string) => setSel(new Set(all.filter((r) => store.name(r) === name).map((r) => r.id)));
   const fundById = useMemo(() => new Map((funds.data ?? []).map((f) => [f.id, f])), [funds.data]);
   const catById = useMemo(() => new Map((cats.data ?? []).map((c) => [c.id, c])), [cats.data]);
   const label = (f: string | null, c: string | null) => [f && fundById.get(f)?.name, c && catById.get(c)?.name].filter(Boolean).join(" › ");
@@ -123,9 +125,9 @@ export default function Sort() {
                 <td style={{ padding: 8 }}><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} /></td>
                 <td className="small num" style={{ whiteSpace: "nowrap" }}>{shortDate(r.tx_date)}</td>
                 <td>
-                  <div style={{ fontWeight: 700 }}>{payee(r.description)}</div>
+                  <button className="linklike" style={{ fontWeight: 700 }} title="Rename this store" onClick={(e) => { e.stopPropagation(); store.rename(r); }}>{store.name(r)} <span className="muted small">✎</span></button>
                   <div className="small muted">{r.description}</div>
-                  {(storeCount.get(payee(r.description)) ?? 0) > 1 && <button className="btn ghost sm" style={{ padding: "0 4px" }} onClick={(e) => { e.stopPropagation(); setOrder("store"); tickStore(payee(r.description)); }}>Tick all {storeCount.get(payee(r.description))}</button>}
+                  {(storeCount.get(store.name(r)) ?? 0) > 1 && <button className="btn ghost sm" style={{ padding: "0 4px" }} onClick={(e) => { e.stopPropagation(); setOrder("store"); tickStore(store.name(r)); }}>Tick all {storeCount.get(store.name(r))}</button>}
                 </td>
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>
                 <td style={{ paddingLeft: 12, paddingTop: 6, paddingBottom: 6 }} className="small">
