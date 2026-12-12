@@ -17,7 +17,10 @@ export function InlineSort({ funds, cats, fundId, catId, onPick }: {
         </optgroup>
       ))}
       <optgroup label="Other">
-        {funds.filter((f) => f.kind !== "spending").map((f) => <option key={f.id} value={`${f.id}|`}>{f.icon} {f.name}</option>)}
+        {funds.filter((f) => f.kind !== "spending").flatMap((f) => [
+          <option key={f.id} value={`${f.id}|`}>{f.icon} {f.name}</option>,
+          ...cats.filter((c) => c.fund_id === f.id).map((c) => <option key={c.id} value={`${f.id}|${c.id}`}>{f.name} › {c.name}</option>),
+        ])}
       </optgroup>
     </select>
   );
