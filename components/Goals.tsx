@@ -1,0 +1,123 @@
+"use client";
+import { useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { refreshAll, toast } from "@/lib/data";
+import { money } from "@/lib/format";
+import type { Fund } from "@/lib/types";
+
+export type GoalBalance = { fund_id: string; put_in_cents: number; spent_cents: number; spent_this_month_cents: number };
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString("en-US", { month: "long" }));
+const monthsUntil = (opens: number, now: number) => ((opens - now + 12) % 12) || 12;
+
+// A saving goal: saving quietly most of the year, then open to spend in its month.
+export function GoalCard({ f, b, month, onEdit }: { f: Fund; b: GoalBalance | undefined; month: string; onEdit: () => void }) {
+  const m = +month.slice(5, 7);
+  const open = f.opens_month === m;
+  const balance = (b?.put_in_cents ?? 0) - (b?.spent_cents ?? 0);
+  const goal = f.goal_cents ?? 0;
+  const pct = goal ? Math.min(100, (100 * Math.max(0, balance)) / goal) : 0;
+  const thisMonth = b?.spent_this_month_cents ?? 0;
+  const openTotal = balance + thisMonth;
+  const spentPct = openTotal > 0 ? Math.min(100, (100 * thisMonth) / openTotal) : 0;
+  return (
+    <div className="card" style={{ padding: 14, display: "grid", gap: 8, border: open ? "2px solid var(--acc)" : undefined }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <b style={{ flex: 1, fontSize: 15 }}>{f.icon} {f.name}</b>
+        <span className="small" style={{ background: open ? "var(--acc)" : "var(--acc-s)", color: open ? "#fff" : "var(--acc)", fontWeight: 700, padding: "3px 8px", borderRadius: 99 }}>
+          {open ? "Open now!" : `Opens in ${MONTHS[(f.opens_month ?? 12) - 1]}`}
+        </span>
+        <button className="btn ghost sm" onClick={onEdit}>Edit</button>
+      </div>
+      {open ? (
+        <>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>{money(Math.max(0, balance), true)} left to spend</div>
+          <div style={{ height: 12, borderRadius: 6, background: "var(--acc-s)" }}><div style={{ width: `${spentPct}%`, height: "100%", borderRadius: 6, background: "var(--acc)" }} /></div>
+          <div className="small muted">{money(thisMonth, true)} spent so far this month{balance < 0 ? ` · ${money(-balance, true)} more than was saved` : ""}</div>
+        </>
+      ) : (
+        <>
+          <div style={{ height: 12, borderRadius: 6, background: "var(--gry-s)" }}><div style={{ width: `${pct}%`, height: "100%", borderRadius: 6, background: "var(--acc)" }} /></div>
+          <div className="small muted">{money(Math.max(0, balance), true)} saved of {money(goal, true)} · {money(f.monthly_budget_cents, true)} a month</div>
+          {thisMonth > 0 && <div className="small muted">Dipped in early: {money(thisMonth, true)} this month. That&apos;s fine, it just comes out of what&apos;s saved.</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null; month: string; onClose: () => void }) {
+  const now = +month.slice(5, 7);
+  const [name, setName] = useState(fund?.name ?? "");
+  const [icon, setIcon] = useState(fund?.icon ?? "🎯");
+  const [goal, setGoal] = useState(fund?.goal_cents ? String(fund.goal_cents / 100) : "");
+  const [opens, setOpens] = useState(fund?.opens_month ?? 12);
+  const [monthly, setMonthly] = useState(fund?.monthly_budget_cents ? String(fund.monthly_budget_cents / 100) : "");
+  const [thisYear, setThisYear] = useState("");
+  const [busy, setBusy] = useState(false);
+  const goalC = Math.round(parseFloat(goal.replace(/[$,]/g, "") || "0") * 100);
+  const openNow = opens === now;
+  // Opening this month: save for next year's from next month on.
+  const suggest = goalC ? Math.ceil(goalC / (openNow ? 12 : monthsUntil(opens, now)) / 500) * 5 : 0;
+
+  async function save() {
+    const monthlyC = Math.round(parseFloat((monthly || String(suggest)).replace(/[$,]/g, "") || "0") * 100);
+    if (!name.trim() || !goalC) return toast("Give it a name and a goal");
+    setBusy(true);
+    const sb = supabase();
+    const row = { name: name.trim(), icon: icon || "🎯", goal_cents: goalC, opens_month: opens, monthly_budget_cents: monthlyC, carry_over: true, kind: "spending" };
+    let id = fund?.id;
+    if (id) {
+      const { error } = await sb.from("pf_funds").update(row).eq("id", id);
+      if (error) { setBusy(false); return toast(error.message); }
+    } else {
+      const slug = `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20)}-${Math.random().toString(36).slice(2, 6)}`;
+      const { data, error } = await sb.from("pf_funds").insert({ ...row, slug, sort: 100 }).select().single();
+      if (error) { setBusy(false); return toast(error.message); }
+      id = (data as Fund).id;
+      await sb.from("pf_categories").insert({ fund_id: id, name: name.trim() });
+    }
+    // Saving starts next month when it opens now; this month gets what you set aside for this year.
+    const yearC = Math.round(parseFloat(thisYear.replace(/[$,]/g, "") || "0") * 100);
+    if (!fund?.id && openNow) {
+      const { error } = await sb.from("pf_budget_months").upsert({ month, fund_id: id, budget_cents: yearC });
+      if (error) toast(error.message);
+    }
+    setBusy(false);
+    toast(fund?.id ? "Saved" : `${row.icon} ${row.name} is set up`);
+    refreshAll(); onClose();
+  }
+  async function remove() {
+    if (!fund?.id || !window.confirm(`Remove ${fund.name}? Past purchases stay where they are.`)) return;
+    const { error } = await supabase().from("pf_funds").update({ archived_at: new Date().toISOString() }).eq("id", fund.id);
+    if (error) return toast(error.message);
+    refreshAll(); onClose();
+  }
+
+  return (
+    <div className="scrim center" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <header><h2>{fund?.id ? `Edit ${fund.name}` : "New saving goal"}</h2><button className="btn ghost sm" onClick={onClose}>Close</button></header>
+        <div className="body">
+          <div style={{ display: "flex", gap: 8 }}>
+            <label className="small" style={{ width: 70 }}>Icon<input className="input" value={icon} onChange={(e) => setIcon(e.target.value)} /></label>
+            <label className="small" style={{ flex: 1 }}>Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Christmas" /></label>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <label className="small" style={{ flex: 1 }}>Goal<input className="input num" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="$0" /></label>
+            <label className="small" style={{ flex: 1 }}>Opens in<select className="input" value={opens} onChange={(e) => setOpens(+e.target.value)}>
+              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+          </div>
+          <label className="small">Set aside each month<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder={suggest ? `$${suggest} (suggested)` : "$0"} /></label>
+          {!fund?.id && openNow && (
+            <label className="small">It opens this month. How much can you spend on it this year?
+              <input className="input num" inputMode="decimal" value={thisYear} onChange={(e) => setThisYear(e.target.value)} placeholder="$0" />
+              <span className="muted">You can also top it up from other funds with spare money.</span>
+            </label>
+          )}
+          <div className="small muted">While it&apos;s saving, it never shows as running ahead. Spending from it early is fine: it just comes out of what&apos;s saved.</div>
+        </div>
+        <footer>{fund?.id && <button className="btn" style={{ marginRight: "auto" }} onClick={remove}>Remove</button>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>Save</button></footer>
+      </div>
+    </div>
+  );
+}
