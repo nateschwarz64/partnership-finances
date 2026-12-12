@@ -6,6 +6,7 @@ import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useMixedStores, useStoreNames } from "@/lib/stores";
 import { setFlag } from "@/lib/flags";
+import { AmazonHelp } from "@/components/AmazonHelp";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
@@ -248,6 +249,7 @@ export default function Sort() {
                   <button className="linklike" style={{ fontWeight: 700 }} title="Rename this store" onClick={(e) => { e.stopPropagation(); store.rename(r); }}>{store.name(r)} <span className="muted small">✎</span></button>
                   <div className="small muted">{r.description}</div>
                   {r.note && <div className="small">📝 {r.note}</div>}
+                  <AmazonHelp tx={r} />
                   {(storeCount.get(store.name(r)) ?? 0) > 1 && <button className="btn ghost sm" style={{ padding: "0 4px" }} onClick={(e) => { e.stopPropagation(); setOrder("store"); tickStore(store.name(r)); }}>Tick all {storeCount.get(store.name(r))}</button>}
                 </td>
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>

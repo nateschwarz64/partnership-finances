@@ -6,6 +6,7 @@ import type { Category, Fund, Tx } from "@/lib/types";
 import { ViewReceipt } from "@/components/Receipts";
 import { Occasions } from "@/components/Occasions";
 import type { MixPick } from "@/lib/stores";
+import { AmazonHelp } from "@/components/AmazonHelp";
 
 // One purchase at a time. Swipe right to take the guess, left (or Pick) to choose.
 export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit, mixed, onNote, onToggleMixed, onFlag }: {
@@ -73,6 +74,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
           onPointerDown={(e) => e.stopPropagation()}
           onBlur={(e) => { const v = e.target.value.trim(); if (v !== (tx.note ?? "")) onNote(tx.id, v); }}
           style={{ fontSize: 16, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)", color: "var(--fg)" }} />}
+        <div><AmazonHelp tx={tx} /></div>
         {receiptFor.get(tx.id) && <div><ViewReceipt path={receiptFor.get(tx.id)!} /></div>}
         {!picking && !repeat && <div className="small muted" style={{ textAlign: "center" }}>← pick · {guess ? "use guess →" : "pick →"}</div>}
         {tx.amount_cents < 0 && tx.payee_key && !repeat && <button className="linklike small muted" style={{ justifySelf: "center" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onToggleMixed(tx)}>

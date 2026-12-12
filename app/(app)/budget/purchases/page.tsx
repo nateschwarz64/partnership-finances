@@ -8,6 +8,7 @@ import { setFlag } from "@/lib/flags";
 import { InlineSort } from "@/components/InlineSort";
 import { ViewReceipt } from "@/components/Receipts";
 import { SplitSheet } from "@/components/SplitSheet";
+import { AmazonHelp } from "@/components/AmazonHelp";
 import type { Category, Fund, Tx } from "@/lib/types";
 import Link from "next/link";
 import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
@@ -144,6 +145,7 @@ export default function Purchases() {
                     : <button className="btn sm" onClick={() => flag(t, true)}>🚩 Flag</button>}
                   {t.amount_cents < 0 && !t.split_of && <button className="btn ghost sm" onClick={() => setSplitting(t)}>Split</button>}
                   {receiptFor.get(t.id) && <ViewReceipt path={receiptFor.get(t.id)!} />}
+                  <AmazonHelp tx={t} />
                 </div>
               </div>
             )}
