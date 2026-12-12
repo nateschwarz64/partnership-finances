@@ -15,9 +15,10 @@ import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 
 // Every purchase, month by month, with search. Flag one to come back to; flagged ones collect here.
 export default function Purchases() {
-  const [month, setMonth] = useState(monthKey());
+  const qs0 = typeof window !== "undefined" ? new URLSearchParams(location.search) : null;
+  const [month, setMonth] = useState(() => (/^\d{4}-\d{2}-01$/.test(qs0?.get("month") ?? "") ? qs0!.get("month")! : monthKey()));
   const [flaggedOnly, setFlaggedOnly] = useState(false);
-  const [fundId, setFundId] = useState<string | null>(null);
+  const [fundId, setFundId] = useState<string | null>(() => qs0?.get("fund") ?? null);
   useEffect(() => {
     const qs = new URLSearchParams(location.search);
     if (qs.has("flagged")) setFlaggedOnly(true);
