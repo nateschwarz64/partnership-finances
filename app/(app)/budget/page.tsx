@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast } from "@/lib/data";
 import { coverFrom, planClose, round5Down, round5Up, type Move, type Slack } from "@/lib/moves";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
+import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 
 type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
 
@@ -33,12 +34,17 @@ export default function Budget() {
   const moves = useQuery<MoveRow[]>(`moves:${month}`, (sb) => sb.from("pf_budget_moves").select("*").eq("month", month).order("created_at"));
   const [sheet, setSheet] = useState<null | { kind: "move" | "cover"; fund: string }>(null);
   const [closing, setClosing] = useState(false);
+  const [goalEdit, setGoalEdit] = useState<Partial<Fund> | null>(null);
+  const goalBal = useQuery<GoalBalance[]>(`goals:${month}`, (sb) => sb.rpc("pf_goal_balances", { p_month: month }));
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
   });
 
-  const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month), [all.data, month]);
+  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.goal_cents !== null).map((f) => f.id)), [fundList.data]);
+  const goals = (fundList.data ?? []).filter((f) => f.goal_cents !== null);
+  // Saving goals get their own section: no pace warnings while they save.
+  const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id)), [all.data, month, goalIds]);
   const history = useMemo(() => {
     const m = new Map<string, FundMonth[]>();
     for (const f of all.data ?? []) if (f.month < month) m.set(f.fund_id, [...(m.get(f.fund_id) ?? []), f]);
@@ -140,6 +146,17 @@ export default function Budget() {
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
           onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />)}
       </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+        <h3 style={{ flex: 1 }}>Saving up</h3>
+        <button className="btn sm" onClick={() => setGoalEdit({})}>+ Saving goal</button>
+      </div>
+      {goals.length ? (
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+          {goals.map((g) => <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
+        </div>
+      ) : <div className="small muted">For things like Christmas, trips or a car: save a set amount each month, and it opens for spending in the month you pick.</div>}
+      {goalEdit && <GoalSheet fund={goalEdit.id ? goalEdit : null} month={month} onClose={() => setGoalEdit(null)} />}
 
       {closePlan.length > 0 && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 8, border: "2px solid var(--acc)" }}>
