@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey } from "@/lib/format";
-import { explain, parsePaste, peakFact, rateFor, split, UTIL_COLORS, type UBill, type URate, type Utility } from "@/lib/utilities";
+import { explain, inSeason, parsePaste, peakFact, rateFor, seasonLabel, seasons, split, UTIL_COLORS, type UBill, type URate, type Utility } from "@/lib/utilities";
 
 const short = (m: string) => new Date(`${m}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "2-digit" });
 const long = (m: string) => new Date(`${m}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
@@ -18,6 +18,7 @@ export default function Utilities() {
   const [editing, setEditing] = useState<string | null>(null);
   const [showRates, setShowRates] = useState(false);
   const [pasting, setPasting] = useState(false);
+  const [tab, setTab] = useState<string>("all");
 
   const U = utils.data ?? [], B = bills.data ?? [], R = rates.data ?? [];
   const color = (id: string) => UTIL_COLORS[Math.max(0, U.findIndex((u) => u.id === id)) % UTIL_COLORS.length];
@@ -56,14 +57,23 @@ export default function Utilities() {
         </div>
       </div>
 
-      {facts.length > 0 && (
+      <div className="btn-row" style={{ flexWrap: "wrap" }}>
+        <button className={`btn sm ${tab === "all" ? "pri" : ""}`} onClick={() => setTab("all")}>All</button>
+        {U.map((u) => <button key={u.id} className={`btn sm ${tab === u.id ? "pri" : ""}`} onClick={() => setTab(u.id)}>{u.icon} {u.name}</button>)}
+      </div>
+
+      {tab !== "all" && U.find((u) => u.id === tab) && <UtilityView u={U.find((u) => u.id === tab)!} bills={B} color={color(tab)} onEdit={setEditing} onSaved={() => utils.reload()} />}
+
+      {tab === "all" && U.filter((u) => u.season_months?.length).map((u) => <SeasonCard key={u.id} u={u} bills={B} onOpen={() => setTab(u.id)} />)}
+
+      {tab === "all" && facts.length > 0 && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
           <b>{long(latest)}</b>
           {facts.map((f, i) => <div key={i} className="small">{f}</div>)}
         </div>
       )}
 
-      {shown.length > 0 && (
+      {tab === "all" && shown.length > 0 && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }} className="small">
             {U.map((u) => <span key={u.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: color(u.id), display: "inline-block" }} />{u.name}</span>)}
@@ -83,7 +93,7 @@ export default function Utilities() {
         </div>
       )}
 
-      {months.length > 0 && (
+      {tab === "all" && months.length > 0 && (
         <div className="card" style={{ padding: 0, overflowX: "auto" }}>
           <table className="ov-table" style={{ width: "100%" }}>
             <thead><tr><th style={{ textAlign: "left", padding: 8 }}>Month</th>{U.map((u) => <th key={u.id} className="r" style={{ padding: 8 }}>{u.icon} {u.name}</th>)}<th className="r" style={{ padding: 8 }}>Total</th></tr></thead>
@@ -233,5 +243,112 @@ function PasteImport({ utils, onDone }: { utils: Utility[]; onDone: () => void }
       {text && <div className="small">{months.length ? `Found ${months.length} months (${short(months[0])} to ${short(months[months.length - 1])}) for ${parsed.cols.join(", ")}.` : "Couldn't find a Month column and utility columns. Include the header row."}</div>}
       <div className="btn-row"><button className="btn pri" disabled={!months.length || busy} onClick={go}>{busy ? "Adding…" : "Add them"}</button><button className="btn ghost" onClick={onDone}>Cancel</button></div>
     </div>
+  );
+}
+
+const fmtUse = (n: number, unit: string | null) => `${Math.round(n).toLocaleString()} ${unit ?? ""}`.trim();
+
+// The season at a glance: this season so far against a normal month and against past seasons.
+function SeasonCard({ u, bills, onOpen }: { u: Utility; bills: UBill[]; onOpen?: () => void }) {
+  const st = seasons(u, bills);
+  if (!st.list.length) return null;
+  const [cur, ...past] = st.list;
+  const perMonth = cur.cents / cur.months;
+  const extra = st.normalCents !== null ? perMonth - st.normalCents : null;
+  const useMonth = cur.usage !== null ? cur.usage / cur.months : null;
+  return (
+    <div className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <b>{u.icon} {u.season_name ?? "Season"} {seasonLabel(u, cur.year)}</b>
+        {onOpen && <button className="btn ghost sm" onClick={onOpen}>Details</button>}
+      </div>
+      <div className="small">{money(cur.cents)}{cur.usage !== null ? ` · ${fmtUse(cur.usage, u.unit)}` : ""} over {cur.months} month{cur.months > 1 ? "s" : ""} so far.</div>
+      {extra !== null && st.normalMonths >= 2 && <div className="small">A normal month is about {money(st.normalCents)}{st.normalUsage !== null ? ` (${fmtUse(st.normalUsage, u.unit)})` : ""}, so the {u.season_name?.toLowerCase() ?? "season"} {extra >= 0 ? "adds" : "saves"} about <b>{money(Math.abs(extra))}</b> a month{useMonth !== null && st.normalUsage !== null ? ` (${fmtUse(Math.abs(useMonth - st.normalUsage), u.unit)})` : ""}.</div>}
+      {past.slice(0, 3).map((p) => {
+        const d = cur.cents / cur.months - p.cents / p.months;
+        return <div key={p.year} className="small muted">{seasonLabel(u, p.year)}: {money(p.cents)}{p.usage !== null ? ` · ${fmtUse(p.usage, u.unit)}` : ""} over {p.months} month{p.months > 1 ? "s" : ""} ({Math.abs(d) < 100 ? "about the same per month" : `${money(Math.abs(d))} a month ${d > 0 ? "less" : "more"} than now`}).</div>;
+      })}
+    </div>
+  );
+}
+
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// One utility: usage month by month, its season marked, and which months count as the season.
+function UtilityView({ u, bills, color, onEdit, onSaved }: { u: Utility; bills: UBill[]; color: string; onEdit: (m: string) => void; onSaved: () => void }) {
+  const mine = bills.filter((b) => b.utility_id === u.id).sort((a, b) => a.month.localeCompare(b.month));
+  const hasUsage = mine.some((b) => b.usage !== null);
+  const [by, setBy] = useState<"usage" | "cost">(hasUsage ? "usage" : "cost");
+  const val = (b: UBill) => (by === "usage" ? b.usage ?? 0 : b.amount_cents / 100);
+  const shown = mine.slice(-24);
+  const max = Math.max(1, ...shown.map(val));
+  const [editSeason, setEditSeason] = useState(false);
+  async function saveSeason(patch: Partial<Utility>) {
+    const { error } = await supabase().from("pf_utilities").update(patch).eq("id", u.id);
+    if (error) return toast(error.message);
+    onSaved();
+  }
+  const sm = u.season_months ?? [];
+  return (
+    <>
+      <SeasonCard u={u} bills={bills} />
+      <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <b>{u.icon} {u.name} by month</b>
+          <div className="btn-row">
+            <button className={`btn sm ${by === "usage" ? "pri" : ""}`} disabled={!hasUsage} onClick={() => setBy("usage")}>{u.unit ?? "Usage"}</button>
+            <button className={`btn sm ${by === "cost" ? "pri" : ""}`} onClick={() => setBy("cost")}>$</button>
+          </div>
+        </div>
+        {!hasUsage && <div className="small muted">Add how much you used from each bill ({u.unit ?? "usage"}) to chart usage, not just cost.</div>}
+        {shown.length ? <>
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${shown.length}, 1fr)`, gap: 3, alignItems: "end", height: 160, borderBottom: "1px solid var(--line)" }}>
+            {shown.map((b) => (
+              <button key={b.month} className="linklike" onClick={() => onEdit(b.month)}
+                title={`${long(b.month)}: ${money(b.amount_cents)}${b.usage !== null ? ` · ${fmtUse(b.usage, u.unit)}` : ""}${inSeason(u, b.month) ? ` · ${u.season_name}` : ""}`}
+                style={{ height: `${(val(b) / max) * 100}%`, minHeight: val(b) ? 2 : 0, background: color, opacity: inSeason(u, b.month) ? 1 : 0.45, borderRadius: "4px 4px 0 0" }} />
+            ))}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${shown.length}, 1fr)`, gap: 3 }} className="small muted">
+            {shown.map((b, i) => <span key={b.month} style={{ textAlign: "center", fontSize: 10 }}>{inSeason(u, b.month) && u.season_name ? "★" : i % 3 === 0 ? short(b.month) : ""}</span>)}
+          </div>
+          {sm.length > 0 && <div className="small muted">Solid bars and ★ are {u.season_name ?? "season"} months.</div>}
+        </> : <div className="small muted">No bills yet.</div>}
+      </div>
+
+      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+        <table className="ov-table" style={{ width: "100%" }}>
+          <thead><tr><th style={{ textAlign: "left", padding: 8 }}>Month</th><th className="r" style={{ padding: 8 }}>Used</th><th className="r" style={{ padding: 8 }}>Cost</th><th className="r" style={{ padding: 8 }}>Same month last year</th></tr></thead>
+          <tbody>
+            {[...mine].reverse().map((b) => {
+              const ly = mine.find((x) => x.month === addMonths(b.month, -12));
+              return (
+                <tr key={b.month} onClick={() => onEdit(b.month)} style={{ cursor: "pointer" }}>
+                  <td style={{ padding: 8 }}>{short(b.month)}{inSeason(u, b.month) ? " ★" : ""}</td>
+                  <td className="num r" style={{ padding: 8 }}>{b.usage !== null ? fmtUse(b.usage, u.unit) : <span className="muted">-</span>}</td>
+                  <td className="num r" style={{ padding: 8 }}>{money(b.amount_cents)}</td>
+                  <td className="num r muted" style={{ padding: 8 }}>{ly ? `${ly.usage !== null ? `${fmtUse(ly.usage, u.unit)} · ` : ""}${money(ly.amount_cents)}` : "-"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <b>Season</b>
+          <button className="btn ghost sm" onClick={() => setEditSeason(!editSeason)}>{editSeason ? "Done" : "Change"}</button>
+        </div>
+        {!editSeason ? <div className="small">{sm.length ? `${u.season_name ?? "Season"}: ${sm.map((m) => MONTH_ABBR[m - 1]).join(", ")} bills` : "No season set. Tap Change to mark months to compare, like summer watering."}</div> : <>
+          <label className="field"><span>Name</span><input className="input" defaultValue={u.season_name ?? ""} placeholder="e.g. Christmas show" onBlur={(e) => saveSeason({ season_name: e.target.value.trim() || null })} /></label>
+          <div className="small muted">Which months&apos; bills count? A bill usually covers the month before it, so include the month after the season too.</div>
+          <div className="btn-row" style={{ flexWrap: "wrap" }}>
+            {MONTH_ABBR.map((name, i) => { const m = i + 1; const on = sm.includes(m); return (
+              <button key={m} className={`btn sm ${on ? "pri" : ""}`} onClick={() => saveSeason({ season_months: on ? sm.filter((x) => x !== m) : [...sm, m].sort((a, b) => a - b) })}>{name}</button>); })}
+          </div>
+        </>}
+      </div>
+    </>
   );
 }
