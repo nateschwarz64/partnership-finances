@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
 import { refreshAll, toast, useQuery } from "@/lib/data";
-import { money, payee, shortDate } from "@/lib/format";
+import { money, shortDate } from "@/lib/format";
+import { useStoreNames } from "@/lib/stores";
 import { deleteReceipt, type Receipt } from "@/lib/receipts";
 import { ReceiptImage, SnapReceipt } from "@/components/Receipts";
 
-type Row = Receipt & { tx: { description: string; amount_cents: number; tx_date: string } | null };
+type Row = Receipt & { tx: { payee_key: string; description: string; memo: string | null; amount_cents: number; tx_date: string } | null };
 
 // Every saved receipt, newest first, with the purchase it attached to (if it has found one yet).
 export default function Receipts() {
+  const store = useStoreNames();
   const list = useQuery<Row[]>("receipts_all", (sb) => sb.from("pf_receipts")
-    .select("*,tx:pf_transactions!pf_receipts_tx_id_fkey(description,amount_cents,tx_date)").order("created_at", { ascending: false }).limit(200));
+    .select("*,tx:pf_transactions!pf_receipts_tx_id_fkey(payee_key,description,memo,amount_cents,tx_date)").order("created_at", { ascending: false }).limit(200));
   async function remove(r: Row) {
     if (!window.confirm("Delete this receipt photo?")) return;
     list.set((list.data ?? []).filter((x) => x.id !== r.id));
@@ -26,7 +28,7 @@ export default function Receipts() {
           <div key={r.id} className="li" style={{ alignItems: "flex-start", gap: 12 }}>
             <div style={{ width: 90, flex: "none" }}><ReceiptImage path={r.path} height={110} /></div>
             <div className="grow">
-              <div className="t">{r.tx ? payee(r.tx.description) : "Waiting for its purchase"}</div>
+              <div className="t">{r.tx ? store.name(r.tx) : "Waiting for its purchase"}</div>
               <div className="sub">
                 {r.tx ? `${shortDate(r.tx.tx_date)} · ${money(r.tx.amount_cents)}` : `${shortDate(r.taken_on)}${r.amount_cents ? ` · ${money(r.amount_cents)}` : " · no total typed"}`}
                 {r.note ? ` · ${r.note}` : ""}

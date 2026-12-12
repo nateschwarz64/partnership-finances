@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { money, payee, shortDate } from "@/lib/format";
+import { money, shortDate } from "@/lib/format";
+import { useStoreNames } from "@/lib/stores";
 import { toast } from "@/lib/data";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
@@ -14,6 +15,7 @@ const cents = (s: string) => Math.round(parseFloat(s.replace(/[$,]/g, "") || "0"
 export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
   tx: Tx; receipt?: string | null; funds: Fund[]; cats: Category[]; onClose: () => void; onDone: () => void;
 }) {
+  const store = useStoreNames();
   const total = Math.abs(tx.amount_cents);
   const [parts, setParts] = useState<Part[]>([
     { fund: tx.fund_id ?? tx.guess_fund_id, cat: tx.fund_id ? tx.category_id : tx.guess_category_id, amount: "" },
@@ -41,7 +43,7 @@ export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
   return (
     <div className="scrim center" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <header><h2>Split {payee(tx.description)}</h2><button className="btn ghost sm" onClick={onClose}>Close</button></header>
+        <header><h2>Split {store.name(tx)}</h2><button className="btn ghost sm" onClick={onClose}>Close</button></header>
         <div className="body">
           <div className="small muted">{shortDate(tx.tx_date)} · {money(total)} total</div>
           {receipt && <ReceiptImage path={receipt} height={280} />}
