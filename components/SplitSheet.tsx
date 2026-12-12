@@ -8,7 +8,7 @@ import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { ReceiptImage } from "@/components/Receipts";
 
-type Part = { fund: string | null; cat: string | null; amount: string };
+type Part = { fund: string | null; cat: string | null; amount: string; note?: string };
 const cents = (s: string) => Math.round(parseFloat(s.replace(/[$,]/g, "") || "0") * 100);
 
 // Split one purchase (a Costco run) across funds. Amounts are typed as positive dollars.
@@ -32,7 +32,7 @@ export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
     const sign = tx.amount_cents < 0 ? -1 : 1;
     const { error } = await supabase().rpc("pf_split", {
       p_id: tx.id,
-      p_parts: parts.map((p) => ({ fund: p.fund, category: p.cat, amount_cents: sign * cents(p.amount) })),
+      p_parts: parts.map((p) => ({ fund: p.fund, category: p.cat, amount_cents: sign * cents(p.amount), note: p.note ?? "" })),
     });
     setBusy(false);
     if (error) return toast(error.message);
@@ -53,6 +53,7 @@ export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
               <input className="input num" inputMode="decimal" style={{ width: 100 }} placeholder="$0.00" value={p.amount} onChange={(e) => set(i, { amount: e.target.value })} />
               {left > 0 && !p.amount && <button className="btn ghost sm" onClick={() => set(i, { amount: (left / 100).toFixed(2) })}>Rest</button>}
               {parts.length > 2 && <button className="btn ghost sm" aria-label="Remove part" onClick={() => setParts(parts.filter((_, j) => j !== i))}>✕</button>}
+              <input className="input" style={{ flex: "1 1 100%", fontSize: 16 }} placeholder="What was it? (optional)" value={p.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} />
             </div>
           ))}
           <button className="btn sm" style={{ justifySelf: "start" }} onClick={() => setParts([...parts, { fund: null, cat: null, amount: "" }])}>+ Another part</button>
