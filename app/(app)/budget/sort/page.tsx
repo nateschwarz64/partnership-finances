@@ -12,6 +12,7 @@ import { AttachReceipt, ViewReceipt } from "@/components/Receipts";
 import { SwipeSort } from "@/components/SwipeSort";
 import { Confetti } from "@/components/Confetti";
 import { GiverPicker, type Giver } from "@/components/GiverPicker";
+import { Occasions } from "@/components/Occasions";
 import { doneLine, factFor, type Contender, type FactLine, type War } from "@/lib/funfacts";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
@@ -168,6 +169,7 @@ export default function Sort() {
             <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
               <div style={{ flex: "1 1 160px", minWidth: 0 }}><b>{store.name(r)}</b> <span className="num small">{money(r.amount_cents)}</span><div className="small muted">{shortDate(r.tx_date)}</div></div>
               <div style={{ flex: "2 1 240px" }}><InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id} catId={r.category_id} onPick={(f, c) => changeAuto(r, f, c)} /></div>
+              {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => changeAuto(r, f, c)} />}
               <button className="btn ghost sm" onClick={() => undoAuto(r)}>Undo</button>
             </div>
           ))}
@@ -238,6 +240,7 @@ export default function Sort() {
                         <span className="muted">
                           {!r.fund_id && r.guess_fund_id && <>Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button> </>}
                           <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setSplitting(r); }}>Split</button>
+                          {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => apply([r.id], f, c)} />}
                           {receiptFor.get(r.id) ? <ViewReceipt path={receiptFor.get(r.id)!} /> : <AttachReceipt txId={r.id} onDone={() => receipts.reload()} />}
                         </span>
                       </div>}

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { money, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { ViewReceipt } from "@/components/Receipts";
+import { Occasions } from "@/components/Occasions";
 
 // One purchase at a time. Swipe right to take the guess, left (or Pick) to choose.
 export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, onRemoveRepeat, onSplit }: {
@@ -69,6 +70,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
           {guess && <button className="btn pri" onClick={useGuess}>✓ Use guess</button>}
           <button className="btn" onClick={() => setPicking(true)}>Pick</button>
           {tx.amount_cents < 0 && <button className="btn" onClick={() => onSplit(tx)}>Split</button>}
+          {tx.amount_cents < 0 && <Occasions cats={cats} size="" onPick={(f, c) => { onApply(tx.id, f, c); reset(); }} />}
           <button className="btn ghost" onClick={skip}>Later</button>
         </div>
       ) : null}
