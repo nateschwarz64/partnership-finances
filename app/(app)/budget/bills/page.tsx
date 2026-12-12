@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
@@ -61,6 +62,7 @@ export default function Bills() {
         <div className="btn-row">
           <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button>
           <button className="btn ghost sm" onClick={() => setMonth(monthKey())}>This month</button>
+          <Link className="btn ghost sm" href="/budget/utilities/">💡 Utilities</Link>
           <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
           <button className="btn pri sm" onClick={() => setEdit({ frequency: "monthly", day_due: 1 })}>+ Bill</button>
         </div>

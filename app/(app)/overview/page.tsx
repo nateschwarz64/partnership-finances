@@ -24,6 +24,15 @@ export default function Overview() {
     .select("amount_cents,month,fund:pf_funds!pf_transactions_fund_id_fkey(slug,name,kind,sort),category:pf_categories!pf_transactions_category_id_fkey(name)")
     .gte("month", from).lte("month", to).neq("status", "review").limit(5000));
   const pledges = useQuery<{ amount_cents: number; end_date: string | null }[]>("pledges", (sb) => sb.from("pf_pledges").select("amount_cents,end_date"));
+  const ubills = useQuery<{ month: string; amount_cents: number; utility: { name: string; sort: number } | null }[]>("ov_utility_bills", (sb) => sb.from("pf_utility_bills").select("month,amount_cents,utility:pf_utilities(name,sort)").gte("month", addMonths(thisMonth, -13)));
+  const util = useMemo(() => {
+    const rows = ubills.data ?? [];
+    const months = [...new Set(rows.map((r) => r.month))].sort().slice(-12);
+    const by = new Map<string, { sort: number; total: number }>();
+    for (const r of rows) if (months.includes(r.month) && r.utility) { const x = by.get(r.utility.name) ?? { sort: r.utility.sort, total: 0 }; x.total += r.amount_cents; by.set(r.utility.name, x); }
+    const list = [...by.entries()].sort((a, b) => a[1].sort - b[1].sort).map(([n, x]) => [n, x.total / months.length] as [string, number]);
+    return { months: months.length, list, total: list.reduce((s, [, v]) => s + v, 0) };
+  }, [ubills.data]);
   const gifts = useQuery<{ amount_cents: number }[]>(`gifts3:${from}`, (sb) => sb.from("pf_gifts").select("amount_cents").gte("gift_date", from).lt("gift_date", thisMonth));
 
   const costs = useMemo(() => {
@@ -127,6 +136,16 @@ export default function Overview() {
           <tfoot><tr className="tot"><td>Total</td><td className="num r">{money(costs.total)}</td></tr></tfoot>
         </table>
       </section>
+
+      {util.months > 0 && (
+        <section className="card ov">
+          <h2>Utilities ({util.months}-month average from the bills)</h2>
+          <table className="ov-table">
+            <tbody>{util.list.map(([n, v]) => <tr key={n}><td>{n}</td><td className="num r">{money(v)}</td></tr>)}</tbody>
+            <tfoot><tr className="tot"><td>Total utilities</td><td className="num r">{money(util.total)}</td></tr></tfoot>
+          </table>
+        </section>
+      )}
 
       <section className="card ov">
         <h2>Bank accounts</h2>
