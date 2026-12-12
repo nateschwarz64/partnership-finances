@@ -11,6 +11,7 @@ import { SplitSheet } from "@/components/SplitSheet";
 import { AttachReceipt, ViewReceipt } from "@/components/Receipts";
 import { SwipeSort } from "@/components/SwipeSort";
 import { Confetti } from "@/components/Confetti";
+import { GiverPicker, type Giver } from "@/components/GiverPicker";
 import { doneLine, factFor, type Contender, type FactLine, type War } from "@/lib/funfacts";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
@@ -23,6 +24,11 @@ export default function Sort() {
   const [fund, setFund] = useState<string | null>(null);
   const [newCat, setNewCat] = useState("");
   const [splitting, setSplitting] = useState<Tx | null>(null);
+  const [asking, setAsking] = useState<null | { title: string; resolve: (g: Giver | null) => void }>(null);
+  const askGiver = (title: string) => new Promise<Giver | null>((resolve) => setAsking({ title, resolve }));
+  // Lines sorted for you because the store always goes the same place: a quick look, change or undo.
+  const autos = useQuery<Tx[]>("auto_sorted", (sb) => sb.from("pf_transactions").select("*").eq("auto_sorted", true).order("tx_date", { ascending: false }).limit(300));
+  const [showAutos, setShowAutos] = useState(false);
   const receipts = useQuery<{ tx_id: string; path: string }[]>("receipts_tx", (sb) => sb.from("pf_receipts").select("tx_id,path").not("tx_id", "is", null));
   const receiptFor = useMemo(() => new Map((receipts.data ?? []).map((r) => [r.tx_id, r.path])), [receipts.data]);
   const store = useStoreNames();
@@ -78,11 +84,28 @@ export default function Sort() {
     // Gifts set aside for someone: note who gave each one, for thank-yous.
     if (f?.kind === "held") {
       for (const r of all.filter((x) => ids.includes(x.id) && x.amount_cents > 0)) {
-        const giver = window.prompt(`Who gave the ${money(r.amount_cents)} (${shortDate(r.tx_date)})?`)?.trim();
-        if (giver) await supabase().from("pf_fund_gifts").insert({ fund_id: f.id, tx_id: r.id, giver, amount_cents: r.amount_cents, gift_date: r.tx_date });
+        const g = await askGiver(`Who gave the ${money(r.amount_cents)} (${shortDate(r.tx_date)})?`);
+        if (g) await supabase().from("pf_fund_gifts").insert({ fund_id: f.id, tx_id: r.id, giver: g.giver, partner_id: g.partner_id, amount_cents: r.amount_cents, gift_date: r.tx_date });
       }
     }
     refreshAll();
+  }
+
+  async function undoAuto(r: Tx) {
+    autos.set((autos.data ?? []).filter((x) => x.id !== r.id));
+    const { error } = await supabase().from("pf_transactions").update({ fund_id: null, category_id: null, status: "to_sort", auto_sorted: false }).eq("id", r.id);
+    if (error) { toast(error.message); autos.reload(); } else { toast("Back in To sort"); refreshAll(); }
+  }
+  async function changeAuto(r: Tx, fundId: string, catId: string | null) {
+    autos.set((autos.data ?? []).filter((x) => x.id !== r.id));
+    const { error } = await supabase().rpc("pf_sort", { p_ids: [r.id], p_fund: fundId, p_category: catId });
+    if (error) { toast(error.message); autos.reload(); } else { toast("Changed"); refreshAll(); }
+  }
+  async function autosLookGood() {
+    const ids = (autos.data ?? []).map((r) => r.id);
+    autos.set([]);
+    const { error } = await supabase().from("pf_transactions").update({ auto_sorted: false }).in("id", ids);
+    if (error) { toast(error.message); autos.reload(); } else toast("Thanks! Those are all set.");
   }
 
   async function acceptGuesses() {
@@ -133,6 +156,25 @@ export default function Sort() {
         {rows.some((r) => r.status === "review") && <button className="btn" onClick={dropAllRepeats}>Remove {rows.filter((r) => r.status === "review").length} repeats</button>}
         {guessed > 0 && <button className="btn pri" onClick={acceptGuesses}>Use {sel.size ? "guesses for ticked" : `all ${guessed} guesses`}</button>}
       </div>
+
+      {!!autos.data?.length && (
+        <div className="card" style={{ padding: 12, display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ flex: 1 }}>✨ <b>{autos.data.length} sorted for you</b> <span className="small muted">stores that always go to the same place</span></span>
+            <button className="btn ghost sm" onClick={() => setShowAutos(!showAutos)}>{showAutos ? "Hide" : "Look"}</button>
+            <button className="btn sm" onClick={autosLookGood}>Looks good</button>
+          </div>
+          {showAutos && autos.data.map((r) => (
+            <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <div style={{ flex: "1 1 160px", minWidth: 0 }}><b>{store.name(r)}</b> <span className="num small">{money(r.amount_cents)}</span><div className="small muted">{shortDate(r.tx_date)}</div></div>
+              <div style={{ flex: "2 1 240px" }}><InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id} catId={r.category_id} onPick={(f, c) => changeAuto(r, f, c)} /></div>
+              <button className="btn ghost sm" onClick={() => undoAuto(r)}>Undo</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {asking && <GiverPicker title={asking.title} onDone={(g) => { asking.resolve(g); setAsking(null); }} />}
 
       {party && (
         <>
