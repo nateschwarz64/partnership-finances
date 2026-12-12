@@ -10,7 +10,7 @@ export default function Budget() {
   const [month, setMonth] = useState(monthKey());
   const funds = useQuery<FundMonth[]>(`fm:${month}`, (sb) => sb.from("pf_v_fund_months").select("*").eq("month", month).order("sort"));
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
-    const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).neq("status", "sorted");
+    const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
   });
   const rows = funds.data ?? [];

@@ -5,17 +5,29 @@ import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, payee, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
+import { SplitSheet } from "@/components/SplitSheet";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
 // Guesses come from what you've sorted before and from expected bills.
 export default function Sort() {
-  const txs = useQuery<Tx[]>("unsorted", (sb) => sb.from("pf_transactions").select("*").neq("status", "sorted").is("split_of", null).order("tx_date", { ascending: false }).limit(1000));
+  const txs = useQuery<Tx[]>("unsorted", (sb) => sb.from("pf_transactions").select("*").in("status", ["to_sort", "review"]).is("split_of", null).order("tx_date", { ascending: false }).limit(1000));
   const funds = useQuery<Fund[]>("funds", (sb) => sb.from("pf_funds").select("*").is("archived_at", null).order("sort"));
   const cats = useQuery<Category[]>("cats", (sb) => sb.from("pf_categories").select("*").is("archived_at", null).order("name"));
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [fund, setFund] = useState<string | null>(null);
   const [newCat, setNewCat] = useState("");
-  const rows = txs.data ?? [];
+  const [splitting, setSplitting] = useState<Tx | null>(null);
+  const [order, setOrder] = useState<"date" | "store" | "amount">("date");
+  const all = txs.data ?? [];
+  // Sorting by store puts all the Chick-fil-A lines (etc.) together so you can tick them as a group.
+  const rows = useMemo(() => {
+    const list = [...all];
+    if (order === "store") list.sort((a, b) => payee(a.description).localeCompare(payee(b.description)) || b.tx_date.localeCompare(a.tx_date));
+    if (order === "amount") list.sort((a, b) => a.amount_cents - b.amount_cents);
+    return list;
+  }, [all, order]);
+  const storeCount = useMemo(() => { const m = new Map<string, number>(); for (const r of all) { const k = payee(r.description); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [all]);
+  const tickStore = (name: string) => setSel(new Set(all.filter((r) => payee(r.description) === name).map((r) => r.id)));
   const fundById = useMemo(() => new Map((funds.data ?? []).map((f) => [f.id, f])), [funds.data]);
   const catById = useMemo(() => new Map((cats.data ?? []).map((c) => [c.id, c])), [cats.data]);
   const label = (f: string | null, c: string | null) => [f && fundById.get(f)?.name, c && catById.get(c)?.name].filter(Boolean).join(" › ");
@@ -97,7 +109,9 @@ export default function Sort() {
           <thead>
             <tr className="small muted" style={{ textAlign: "left" }}>
               <th style={{ padding: 8 }}><input type="checkbox" aria-label="Tick all" checked={rows.length > 0 && sel.size === rows.length} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-              <th>Date</th><th>Where</th><th style={{ textAlign: "right" }}>Amount</th><th style={{ paddingLeft: 12 }}>Fund and category</th>
+              <th><SortHead label="Date" on={order === "date"} onClick={() => setOrder("date")} /></th>
+              <th><SortHead label="Where" on={order === "store"} onClick={() => setOrder("store")} /></th>
+              <th style={{ textAlign: "right" }}><SortHead label="Amount" on={order === "amount"} onClick={() => setOrder("amount")} /></th><th style={{ paddingLeft: 12 }}>Fund and category</th>
             </tr>
           </thead>
           <tbody>
@@ -105,14 +119,21 @@ export default function Sort() {
               <tr key={r.id} style={{ borderTop: "1px solid var(--line)", background: sel.has(r.id) ? "var(--acc-s)" : undefined }} onClick={() => toggle(r.id)}>
                 <td style={{ padding: 8 }}><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} /></td>
                 <td className="small num" style={{ whiteSpace: "nowrap" }}>{shortDate(r.tx_date)}</td>
-                <td><div style={{ fontWeight: 700 }}>{payee(r.description)}</div><div className="small muted">{r.description}</div></td>
+                <td>
+                  <div style={{ fontWeight: 700 }}>{payee(r.description)}</div>
+                  <div className="small muted">{r.description}</div>
+                  {(storeCount.get(payee(r.description)) ?? 0) > 1 && <button className="btn ghost sm" style={{ padding: "0 4px" }} onClick={(e) => { e.stopPropagation(); setOrder("store"); tickStore(payee(r.description)); }}>Tick all {storeCount.get(payee(r.description))}</button>}
+                </td>
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>
                 <td style={{ paddingLeft: 12, paddingTop: 6, paddingBottom: 6 }} className="small">
                   {r.status === "review"
                     ? <span>Looks like a repeat <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); dropRepeat(r.id); }}>Remove</button></span>
                     : <div style={{ display: "grid", gap: 4 }}>
                         <InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id ?? r.guess_fund_id} catId={r.fund_id ? r.category_id : r.guess_category_id} onPick={(f, c) => apply([r.id], f, c)} />
-                        {!r.fund_id && r.guess_fund_id && <span className="muted">Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button></span>}
+                        <span className="muted">
+                          {!r.fund_id && r.guess_fund_id && <>Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button> </>}
+                          <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setSplitting(r); }}>Split</button>
+                        </span>
                       </div>}
                 </td>
               </tr>
@@ -121,6 +142,12 @@ export default function Sort() {
         </table>
         {!rows.length && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
       </div>
+      {splitting && <SplitSheet tx={splitting} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
+        onDone={() => { txs.set(rows.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}
     </>
   );
+}
+
+function SortHead({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+  return <button className="btn ghost sm" style={{ padding: "0 2px", fontWeight: on ? 800 : 500, textDecoration: on ? "underline" : "none" }} onClick={onClick}>{label}{on ? " ▾" : ""}</button>;
 }
