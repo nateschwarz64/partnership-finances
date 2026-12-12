@@ -141,14 +141,6 @@ export default function Sort() {
     if (error) { toast(error.message); txs.reload(); } else toast("Removed the repeat");
   }
 
-  async function dropAllRepeats() {
-    const ids = rows.filter((r) => r.status === "review").map((r) => r.id);
-    if (!window.confirm(`Remove ${ids.length} repeats? Each one matches a purchase that's already here (same store and amount within a few days).`)) return;
-    txs.set(rows.filter((r) => r.status !== "review"));
-    const { error } = await supabase().from("pf_transactions").delete().in("id", ids);
-    if (error) { toast(error.message); txs.reload(); } else { toast(`Removed ${ids.length} repeats`); refreshAll(); }
-  }
-
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const guessed = rows.filter((r) => r.guess_fund_id && r.status !== "review").length;
   const fundCats = (cats.data ?? []).filter((c) => c.fund_id === fund);
@@ -161,7 +153,7 @@ export default function Sort() {
           <button className={`btn sm ${mode === "swipe" ? "pri" : ""}`} onClick={() => setMode("swipe")}>Swipe</button>
           <button className={`btn sm ${mode === "table" ? "pri" : ""}`} onClick={() => setMode("table")}>Table</button>
         </div>}
-        {rows.some((r) => r.status === "review") && <button className="btn" onClick={dropAllRepeats}>Remove {rows.filter((r) => r.status === "review").length} repeats</button>}
+        {rows.some((r) => r.status === "review") && <Link className="btn" href="/budget/repeats/">Check {rows.filter((r) => r.status === "review").length} possible repeats</Link>}
         {guessed > 0 && <button className="btn pri" onClick={acceptGuesses}>Use {sel.size ? "guesses for ticked" : `all ${guessed} guesses`}</button>}
       </div>
 
