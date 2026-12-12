@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, payee, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
+import { InlineSort } from "@/components/InlineSort";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
 // Guesses come from what you've sorted before and from expected bills.
@@ -96,7 +97,7 @@ export default function Sort() {
           <thead>
             <tr className="small muted" style={{ textAlign: "left" }}>
               <th style={{ padding: 8 }}><input type="checkbox" aria-label="Tick all" checked={rows.length > 0 && sel.size === rows.length} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-              <th>Date</th><th>Where</th><th style={{ textAlign: "right" }}>Amount</th><th style={{ paddingLeft: 12 }}>Guess</th>
+              <th>Date</th><th>Where</th><th style={{ textAlign: "right" }}>Amount</th><th style={{ paddingLeft: 12 }}>Fund and category</th>
             </tr>
           </thead>
           <tbody>
@@ -106,11 +107,13 @@ export default function Sort() {
                 <td className="small num" style={{ whiteSpace: "nowrap" }}>{shortDate(r.tx_date)}</td>
                 <td><div style={{ fontWeight: 700 }}>{payee(r.description)}</div><div className="small muted">{r.description}</div></td>
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>
-                <td style={{ paddingLeft: 12 }} className="small">
+                <td style={{ paddingLeft: 12, paddingTop: 6, paddingBottom: 6 }} className="small">
                   {r.status === "review"
                     ? <span>Looks like a repeat <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); dropRepeat(r.id); }}>Remove</button></span>
-                    : r.fund_id ? <span className="pill p-blu">{label(r.fund_id, r.category_id)} · needs a category</span>
-                    : r.guess_fund_id ? <span className="pill p-gry">{label(r.guess_fund_id, r.guess_category_id)}</span> : null}
+                    : <div style={{ display: "grid", gap: 4 }}>
+                        <InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id ?? r.guess_fund_id} catId={r.fund_id ? r.category_id : r.guess_category_id} onPick={(f, c) => apply([r.id], f, c)} />
+                        {!r.fund_id && r.guess_fund_id && <span className="muted">Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button></span>}
+                      </div>}
                 </td>
               </tr>
             ))}

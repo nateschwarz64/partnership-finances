@@ -46,7 +46,7 @@ export default function Budget() {
           );
         })}
       </div>
-      <div className="btn-row"><Link className="btn" href="/budget/import/">Add a bank download</Link></div>
+      <div className="btn-row"><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link></div>
       {funds.error && <p className="small" style={{ color: "var(--red)" }}>{funds.error}</p>}
     </>
   );
