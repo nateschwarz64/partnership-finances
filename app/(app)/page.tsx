@@ -18,7 +18,7 @@ export default function Home() {
   const steps = [
     c.data?.to_sort ? { t: `Sort ${c.data.to_sort} purchases`, s: "Tap to confirm the guesses or pick a fund.", h: "/budget/sort/" } : null,
     c.data?.thank ? { t: `Send ${c.data.thank} thank-you${c.data.thank === 1 ? "" : "s"} for baby gifts`, s: "Gifts for her savings that haven't been thanked yet.", h: "/budget/held/" } : null,
-    c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/sort/" } : null,
+    c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/repeats/" } : null,
   ].filter(Boolean) as { t: string; s: string; h: string }[];
   return (
     <>

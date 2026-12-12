@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { money, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
@@ -56,7 +57,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
         <div className="num" style={{ fontSize: 30, fontWeight: 800, color: tx.amount_cents > 0 ? "var(--grn)" : undefined }}>{tx.amount_cents > 0 ? "+" : ""}{money(tx.amount_cents)}</div>
         <div className="small muted" style={{ overflowWrap: "anywhere" }}>{tx.description}</div>
         {line && <div className="small" style={{ background: "var(--acc-s)", borderRadius: 10, padding: "6px 10px" }}>{line}</div>}
-        {repeat ? <div className="small" style={{ color: "var(--amb)", fontWeight: 700 }}>This looks like a repeat of one already here.</div>
+        {repeat ? <div className="small" style={{ color: "var(--amb)", fontWeight: 700 }}>This looks like a repeat of one already here. <Link href="/budget/repeats/" onPointerDown={(e) => e.stopPropagation()} style={{ textDecoration: "underline" }}>See them side by side</Link></div>
           : mix ? <div className="small">{name(tx)} is different every time, so no guess. Tap where it went{mix.length ? ", or Pick" : ""}.</div>
           : guess ? <div className="small">Guess: <b>{guess}</b></div> : <div className="small muted">No guess yet. Swipe either way to pick.</div>}
         {mix && !repeat && (
