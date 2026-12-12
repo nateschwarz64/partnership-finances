@@ -9,6 +9,8 @@ import { InlineSort } from "@/components/InlineSort";
 import { ViewReceipt } from "@/components/Receipts";
 import { SplitSheet } from "@/components/SplitSheet";
 import type { Category, Fund, Tx } from "@/lib/types";
+import Link from "next/link";
+import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 
 // Every purchase, month by month, with search. Flag one to come back to; flagged ones collect here.
 export default function Purchases() {
@@ -52,6 +54,11 @@ export default function Purchases() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [txs.data, cats.data]);
+  const bills = useQuery<Bill[]>("bills", (sb) => sb.from("pf_bills").select("*").is("archived_at", null).order("day_due"));
+  const [w0, w1] = billWindow(month, addMonths);
+  const lines = useQuery<BillLine[]>(`bill_lines:${month}`, (sb) => sb.from("pf_transactions").select("payee_key,amount_cents,tx_date").lt("amount_cents", 0).is("split_of", null).gte("tx_date", w0).lte("tx_date", w1));
+  const due = useMemo(() => fundId ? billsDue((bills.data ?? []).filter((b) => b.fund_id === fundId), lines.data ?? [], month) : [], [bills.data, lines.data, month, fundId]);
+  const DUE_LABEL = { paid: "✓ Paid", late: "Not seen yet", soon: "Due soon", later: "Coming up" } as const;
   const flaggedCount = useQuery<number>("flagged_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).not("flagged_at", "is", null);
     return { data: r.count ?? 0, error: r.error };
@@ -90,6 +97,16 @@ export default function Purchases() {
         <div className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Spent this month</b><b className="num">{money(spentTotal)}</b></div>
           {bycat.map(([name, v]) => <div key={name} className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{name}</span><span className="num">{v < 0 ? "+" : ""}{money(v)}</span></div>)}
+          {due.length > 0 && <>
+            <b style={{ marginTop: 6 }}>Bills</b>
+            {due.map((d) => (
+              <div key={d.bill.id} className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span>{d.bill.name} · {shortDate(d.date)}</span>
+                <span><span className="num">{money(d.paid ? -d.paid.amount_cents : d.bill.amount_cents)}</span> <span style={{ color: d.state === "paid" ? "var(--grn)" : d.state === "late" ? "var(--amb)" : undefined, fontWeight: 600 }}>{DUE_LABEL[d.state]}</span></span>
+              </div>
+            ))}
+            <div className="small muted">{money(due.filter((d) => !d.paid).reduce((s, d) => s + d.bill.amount_cents, 0))} still to come this month. <Link href="/budget/bills/">All bills</Link></div>
+          </>}
           <button className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => { setFundId(null); history.replaceState(null, "", location.pathname); }}>See every fund</button>
         </div>
       )}
