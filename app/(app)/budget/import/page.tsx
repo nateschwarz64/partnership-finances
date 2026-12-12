@@ -2,13 +2,16 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { parseBankCsv, type BankFile } from "@/lib/bank";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, useQuery } from "@/lib/data";
+import type { Account } from "@/lib/types";
 import { money } from "@/lib/format";
 
 type Result = { added: number; skipped: number; matched: number; held: number };
 
 export default function Import() {
+  const accts = useQuery<Account[]>("accounts", (sb) => sb.from("pf_accounts").select("*").is("archived_at", null).order("sort"));
   const [files, setFiles] = useState<(BankFile & { name: string })[]>([]);
+  const [pickAcct, setPickAcct] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Result | null>(null);
@@ -28,8 +31,10 @@ export default function Import() {
     const total: Result = { added: 0, skipped: 0, matched: 0, held: 0 };
     try {
       for (const f of files) {
-        for (let i = 0; i < f.rows.length; i += 400) {
-          const { data, error } = await supabase().rpc("pf_import_rows", { p_source: "csv", p_rows: f.rows.slice(i, i + 400) });
+        const account = pickAcct[f.name] ?? f.account;
+        const rows = f.rows.map((r) => ({ ...r, account }));
+        for (let i = 0; i < rows.length; i += 400) {
+          const { data, error } = await supabase().rpc("pf_import_rows", { p_source: "csv", p_rows: rows.slice(i, i + 400) });
           if (error) throw new Error(error.message);
           for (const k of Object.keys(total) as (keyof Result)[]) total[k] += (data as Result)[k];
         }
@@ -48,9 +53,19 @@ export default function Import() {
       {files.map((f) => {
         const out = f.rows.filter((r) => r.amount_cents < 0).reduce((s, r) => s - r.amount_cents, 0);
         const dates = f.rows.map((r) => r.date).sort();
-        return <div key={f.name} className="small"><b>{f.account}</b>: {f.rows.length} lines, {dates[0]} to {dates[dates.length - 1]}, {money(out, true)} out</div>;
+        return (
+          <div key={f.name} className="small" style={{ display: "grid", gap: 4 }}>
+            <span><b>{f.name}</b>: {f.rows.length} lines, {dates[0]} to {dates[dates.length - 1]}, {money(out, true)} out</span>
+            <label className="field"><span>Which account is this?</span>
+              <select className="input" value={pickAcct[f.name] ?? ""} onChange={(e) => setPickAcct({ ...pickAcct, [f.name]: e.target.value })}>
+                <option value="" disabled>Pick an account</option>
+                {(accts.data ?? []).map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+              </select>
+            </label>
+          </div>
+        );
       })}
-      {files.length > 0 && <button className="btn pri" disabled={busy} onClick={add}>{busy ? "Adding…" : `Add ${files.reduce((s, f) => s + f.rows.length, 0)} lines`}</button>}
+      {files.length > 0 && <button className="btn pri" disabled={busy || files.some((f) => !pickAcct[f.name])} onClick={add}>{busy ? "Adding…" : `Add ${files.reduce((s, f) => s + f.rows.length, 0)} lines`}</button>}
       {done && <p className="small">{done.added} new, {done.matched} matched to alert emails, {done.skipped} already here{done.held ? `, ${done.held} held to check for repeats` : ""}.</p>}
       {err && <p className="small" style={{ color: "var(--red)" }}>{err}</p>}
     </div>

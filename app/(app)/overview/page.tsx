@@ -90,7 +90,7 @@ export default function Overview() {
       </section>
 
       <section className="card ov">
-        <h2>Monthly income (before tax)</h2>
+        <h2>Monthly pay (before tax)</h2>
         <table className="ov-table">
           <tbody>
             {src.map((s) => editing ? (
@@ -108,9 +108,8 @@ export default function Overview() {
           </tbody>
           {src.length > 0 && (
             <tfoot>
-              {byKind("housing_allowance") > 0 && <tr><td>Salary {byKind("other") ? "and other" : ""}</td><td /><td className="num r">{money(byKind("salary") + byKind("other"))}</td></tr>}
-              {byKind("housing_allowance") > 0 && <tr><td>Clergy housing allowance</td><td /><td className="num r">{money(byKind("housing_allowance"))}</td></tr>}
-              <tr className="tot"><td>Total gross income</td><td /><td className="num r">{money(gross)}</td></tr>
+              <tr className="tot"><td>Total income</td><td /><td className="num r">{money(gross - byKind("housing_allowance"))}</td></tr>
+              {byKind("housing_allowance") > 0 && <tr><td>Clergy housing allowance (not counted as income)</td><td /><td className="num r">{money(byKind("housing_allowance"))}</td></tr>}
               <tr><td className="muted">Actually deposited (3-month average)</td><td /><td className="num r muted">{money(costs.moneyIn)}</td></tr>
             </tfoot>
           )}
