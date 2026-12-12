@@ -63,12 +63,14 @@ export default function Sort() {
   const [order, setOrder] = useState<"date" | "store" | "amount">("date");
   const all = txs.data ?? [];
   // Sorting by store puts all the Chick-fil-A lines (etc.) together so you can tick them as a group.
+  const [q, setQ] = useState("");
   const rows = useMemo(() => {
-    const list = [...all];
+    const s = q.trim().toLowerCase();
+    const list = s ? all.filter((t) => `${store.name(t)} ${t.description} ${t.memo ?? ""} ${t.note ?? ""} ${money(t.amount_cents)}`.toLowerCase().includes(s)) : [...all];
     if (order === "store") list.sort((a, b) => store.name(a).localeCompare(store.name(b)) || b.tx_date.localeCompare(a.tx_date));
     if (order === "amount") list.sort((a, b) => a.amount_cents - b.amount_cents);
     return list;
-  }, [all, order, store.name]);
+  }, [all, order, store.name, q]);
   const storeCount = useMemo(() => { const m = new Map<string, number>(); for (const r of all) { const k = store.name(r); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [all, store.name]);
   const tickStore = (name: string) => setSel(new Set(all.filter((r) => store.name(r) === name).map((r) => r.id)));
   const fundById = useMemo(() => new Map((funds.data ?? []).map((f) => [f.id, f])), [funds.data]);
@@ -79,7 +81,7 @@ export default function Sort() {
   async function apply(ids: string[], fundId: string, catId: string | null) {
     const f = fundById.get(fundId);
     const done = f && (f.kind !== "spending" || catId);
-    txs.set(rows.filter((r) => !ids.includes(r.id) || !done).map((r) => (ids.includes(r.id) ? { ...r, fund_id: fundId, category_id: catId } : r)));
+    txs.set(all.filter((r) => !ids.includes(r.id) || !done).map((r) => (ids.includes(r.id) ? { ...r, fund_id: fundId, category_id: catId } : r)));
     setSel(new Set());
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
     if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); return; }
@@ -100,7 +102,7 @@ export default function Sort() {
   }
 
   async function saveNote(id: string, note: string) {
-    txs.set(rows.map((r) => (r.id === id ? { ...r, note: note || null } : r)));
+    txs.set(all.map((r) => (r.id === id ? { ...r, note: note || null } : r)));
     const { error } = await supabase().from("pf_transactions").update({ note: note || null }).eq("id", id);
     if (error) toast(`Didn't save the note: ${error.message}`);
   }
@@ -142,7 +144,7 @@ export default function Sort() {
   }
 
   async function dropRepeat(id: string) {
-    txs.set(rows.filter((r) => r.id !== id));
+    txs.set(all.filter((r) => r.id !== id));
     const { error } = await supabase().from("pf_transactions").delete().eq("id", id);
     if (error) { toast(error.message); txs.reload(); } else toast("Removed the repeat");
   }
@@ -192,6 +194,15 @@ export default function Sort() {
             <Link className="btn" href="/budget/" style={{ justifySelf: "center" }}>See the budget</Link>
           </div>
         </>
+      )}
+
+      {all.length > 0 && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <input className="input" type="search" placeholder="🔍 Find a store, amount or note" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16, flex: "1 1 220px" }} />
+          {q.trim() && <span className="small muted">{rows.length} match{rows.length === 1 ? "" : "es"}</span>}
+          {q.trim() && rows.length > 1 && mode !== "swipe" && <button className="btn sm" onClick={() => setSel(new Set(rows.map((r) => r.id)))}>Tick all {rows.length}</button>}
+          {q.trim() && <button className="btn ghost sm" onClick={() => setQ("")}>Clear</button>}
+        </div>
       )}
 
       {mode === "swipe" && rows.length > 0 && (
@@ -262,7 +273,7 @@ export default function Sort() {
         {!rows.length && !party && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
       </div>}
       {splitting && <SplitSheet tx={splitting} receipt={receiptFor.get(splitting.id) ?? null} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
-        onDone={() => { txs.set(rows.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}
+        onDone={() => { txs.set(all.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}
     </>
   );
 }
