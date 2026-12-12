@@ -12,7 +12,8 @@ export const viewport: Viewport = {
 };
 
 // Sets light/dark before first paint so there's no flash.
-const themeScript = `try{var p=localStorage.getItem('theme')||'system';var d=p==='dark'||(p!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}`;
+// When matching the phone, it also follows the phone switching between light and dark.
+const themeScript = `try{var m=matchMedia('(prefers-color-scheme: dark)');var f=function(){var p=localStorage.getItem('theme')||'system';var d=p==='dark'||(p!=='light'&&m.matches);document.documentElement.dataset.theme=d?'dark':'light'};f();m.addEventListener('change',f)}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

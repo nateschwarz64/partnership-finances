@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { href } from "@/lib/paths";
+import { ThemePicker } from "@/components/ThemePicker";
 
 export default function More() {
   const [pw, setPw] = useState("");
@@ -32,6 +33,7 @@ export default function More() {
   return (
     <div className="card" style={{ maxWidth: 480, display: "grid", gap: 12 }}>
       <h1>More</h1>
+      <div style={{ display: "grid", gap: 6 }}><h3>Look</h3><ThemePicker /></div>
       <div className="row-list">
         <Link className="li" href="/review/"><div className="grow"><div className="t">Year in review</div><div className="sub">Each fund month by month, and support against the goal</div></div></Link>
         <Link className="li" href="/more/accounts/"><div className="grow"><div className="t">Bank accounts</div><div className="sub">Names, last 4 digits and balances</div></div></Link>
