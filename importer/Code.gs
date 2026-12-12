@@ -75,7 +75,7 @@ function parseAlert(subject, body, from, sent) {
   var when = parseWhen_(pick_(text, [/\bDate\s*[:\n]\s*(.+)/i, /\bon\s+(\w{3,9} \d{1,2}, \d{4})/, /\bon\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/])) || sent;
 
   return {
-    account: last4 || ({ chase: 'Chase card', schwab: 'Schwab checking', blupeak: 'BluPeak checking' })[bank] || '',
+    account: last4 || (bank === 'chase' ? 'Credit' : ''),
     date: Utilities.formatDate(when, 'America/Denver', 'yyyy-MM-dd'),
     amount_cents: Math.round(amount * 100) * (moneyIn ? 1 : -1),
     description: (store || subject).trim().replace(/\s+/g, ' ').slice(0, 120),

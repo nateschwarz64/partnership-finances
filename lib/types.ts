@@ -1,6 +1,6 @@
 export type Fund = { id: string; slug: string; name: string; kind: "spending" | "income" | "transfer"; monthly_budget_cents: number; carry_over: boolean; color: string | null; icon: string | null; sort: number; archived_at: string | null };
 export type Category = { id: string; fund_id: string; name: string; archived_at: string | null };
-export type Account = { id: string; name: string; kind: string; last4: string | null };
+export type Account = { id: string; name: string; kind: string; last4: string | null; balance_cents: number | null; balance_on: string | null };
 export type Tx = {
   id: string; account_id: string | null; tx_date: string; month: string; amount_cents: number; description: string; memo: string | null;
   payee_key: string; fund_id: string | null; category_id: string | null; guess_fund_id: string | null; guess_category_id: string | null;

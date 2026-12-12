@@ -13,8 +13,7 @@
     "@supabase/supabase-js": "2.119.2",
     "next": "15.5.29",
     "react": "19.1.10",
-    "react-dom": "19.1.10",
-    "read-excel-file": "9.3.26"
+    "react-dom": "19.1.10"
   },
   "devDependencies": {
     "@types/node": "22.15.3",
