@@ -5,11 +5,13 @@
  * pulls out the store, amount, date and card, and sends them to Supabase.
  * Each email is sent once (its Gmail message id is the import key), then labelled "Bank alerts/Imported".
  *
- * Setup: see importer/README.md. Script properties needed:
- *   SUPABASE_URL   https://ynurynrgairthticokox.supabase.co
- *   SUPABASE_KEY   the publishable key (same one the app uses)
- *   INGEST_TOKEN   the secret you also saved in the app (More > Email importer)
+ * Setup: see importer/README.md. The only thing you add yourself is the secret:
+ * Project Settings > Script properties > INGEST_TOKEN = the secret from the app (More > Email importer).
  */
+
+// The app's address and public key (safe to share: the database's own rules protect the data).
+var SUPABASE_URL = 'https://ynurynrgairthticokox.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_5kDbwoCegVL5Jrzv7SkZDg_CYIU4DJz';
 
 var LABEL = 'Bank alerts';
 var DONE_LABEL = 'Bank alerts/Imported';
@@ -39,9 +41,11 @@ function importAlerts(dry) {
   if (dry === true) { Logger.log(JSON.stringify(rows, null, 2)); Logger.log('Not purchases: ' + JSON.stringify(skipped)); return; }
   if (rows.length) {
     var p = PropertiesService.getScriptProperties();
-    var res = UrlFetchApp.fetch(p.getProperty('SUPABASE_URL') + '/rest/v1/rpc/pf_ingest_alerts', {
+    if (!p.getProperty('INGEST_TOKEN')) throw new Error('Add INGEST_TOKEN in Project Settings > Script properties (the secret from the app: More > Email importer).');
+    var url = p.getProperty('SUPABASE_URL') || SUPABASE_URL, key = p.getProperty('SUPABASE_KEY') || SUPABASE_KEY;
+    var res = UrlFetchApp.fetch(url + '/rest/v1/rpc/pf_ingest_alerts', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { apikey: p.getProperty('SUPABASE_KEY'), Authorization: 'Bearer ' + p.getProperty('SUPABASE_KEY') },
+      headers: { apikey: key, Authorization: 'Bearer ' + key },
       payload: JSON.stringify({ p_token: p.getProperty('INGEST_TOKEN'), p_rows: rows })
     });
     if (res.getResponseCode() >= 300) throw new Error('Supabase said ' + res.getResponseCode() + ': ' + res.getContentText());
@@ -75,7 +79,7 @@ function parseAlert(subject, body, from, sent) {
   var when = parseWhen_(pick_(text, [/\bDate\s*[:\n]\s*(.+)/i, /\bon\s+(\w{3,9} \d{1,2}, \d{4})/, /\bon\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/])) || sent;
 
   return {
-    account: last4 || (bank === 'chase' ? 'Credit' : ''),
+    account: last4 || '',
     date: Utilities.formatDate(when, 'America/Denver', 'yyyy-MM-dd'),
     amount_cents: Math.round(amount * 100) * (moneyIn ? 1 : -1),
     description: (store || subject).trim().replace(/\s+/g, ' ').slice(0, 120),
