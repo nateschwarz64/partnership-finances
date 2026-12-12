@@ -1,6 +1,6 @@
 import { money } from "@/lib/format";
 
-export type Utility = { id: string; name: string; unit: string | null; icon: string | null; sort: number };
+export type Utility = { id: string; name: string; unit: string | null; icon: string | null; sort: number; season_name?: string | null; season_months?: number[] | null };
 export type UBill = { id: string; utility_id: string; month: string; amount_cents: number; usage: number | null; peak_cents: number | null; on_peak_usage: number | null; note: string | null };
 export type URate = { id: string; utility_id: string; effective_from: string; daily_fee: number; per_unit: number | null; on_peak: number | null; off_peak: number | null; note: string | null };
 
@@ -91,3 +91,38 @@ export function toMonth(v: string): string | null {
   if (m && MONTHS.includes(m[1])) return `${m[2].length === 2 ? `20${m[2]}` : m[2]}-${String(MONTHS.indexOf(m[1]) + 1).padStart(2, "0")}-01`;
   return null;
 }
+
+// Seasons (the Christmas show, summer watering): each season's usage and cost against a normal month.
+export const monthNum = (m: string) => Number(m.slice(5, 7));
+export function inSeason(u: Utility, m: string) { return !!u.season_months?.includes(monthNum(m)); }
+// A season that runs over New Year (Dec + Jan) belongs to the year it started.
+export function seasonYear(u: Utility, m: string) {
+  const ms = u.season_months ?? [];
+  const wraps = ms.includes(12) && ms.includes(1);
+  const y = Number(m.slice(0, 4));
+  return wraps && monthNum(m) <= 6 ? y - 1 : y;
+}
+export type Season = { year: number; months: number; cents: number; usage: number | null };
+export function seasons(u: Utility, bills: UBill[]) {
+  const mine = bills.filter((b) => b.utility_id === u.id).sort((a, b) => a.month.localeCompare(b.month));
+  const by = new Map<number, Season>();
+  for (const b of mine.filter((b) => inSeason(u, b.month))) {
+    const y = seasonYear(u, b.month);
+    const s = by.get(y) ?? { year: y, months: 0, cents: 0, usage: 0 };
+    s.months++; s.cents += b.amount_cents;
+    s.usage = s.usage === null || b.usage === null ? null : s.usage + b.usage;
+    by.set(y, s);
+  }
+  const normal = mine.filter((b) => !inSeason(u, b.month)).slice(-12);
+  const nUse = normal.filter((b) => b.usage !== null);
+  return {
+    list: [...by.values()].sort((a, b) => b.year - a.year),
+    normalCents: normal.length ? normal.reduce((s, b) => s + b.amount_cents, 0) / normal.length : null,
+    normalUsage: nUse.length ? nUse.reduce((s, b) => s + (b.usage ?? 0), 0) / nUse.length : null,
+    normalMonths: normal.length,
+  };
+}
+export const seasonLabel = (u: Utility, year: number) => {
+  const ms = u.season_months ?? [];
+  return ms.includes(12) && ms.includes(1) ? `${year}-${String(year + 1).slice(2)}` : String(year);
+};
