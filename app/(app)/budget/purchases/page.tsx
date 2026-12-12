@@ -41,7 +41,18 @@ export default function Purchases() {
   const catById = new Map((cats.data ?? []).map((c) => [c.id, c]));
   const where = (t: Tx) => t.fund_id ? `${fundById.get(t.fund_id)?.icon ?? ""} ${fundById.get(t.fund_id)?.name ?? ""}${t.category_id ? ` › ${catById.get(t.category_id)?.name ?? ""}` : ""}` : "Not sorted yet";
 
-  const rows = (txs.data ?? []).filter((t) => {
+  // Typing searches every month (bank wording and notes); your renamed store names match within the month shown.
+  const term = q.trim().replace(/[%,()]/g, " ").trim();
+  const everywhere = useQuery<Tx[]>(`purchases_search:${term}:${fundId ?? ""}`, (sb) => {
+    if (term.length < 2) return Promise.resolve({ data: [], error: null }) as never;
+    let x = sb.from("pf_transactions").select("*").neq("status", "split").neq("status", "review")
+      .or(`description.ilike.%${term}%,memo.ilike.%${term}%,note.ilike.%${term}%,flag_note.ilike.%${term}%`);
+    if (fundId) x = x.eq("fund_id", fundId);
+    return x.order("tx_date", { ascending: false }).limit(500);
+  });
+  const searchAll = !flaggedOnly && term.length >= 2;
+  const pool = searchAll ? [...new Map([...(everywhere.data ?? []), ...(txs.data ?? [])].map((t) => [t.id, t])).values()].sort((a, b) => b.tx_date.localeCompare(a.tx_date)) : (txs.data ?? []);
+  const rows = pool.filter((t) => {
     if (!q.trim()) return true;
     const s = q.trim().toLowerCase();
     return `${store.name(t)} ${t.description} ${t.memo ?? ""} ${t.note ?? ""} ${t.flag_note ?? ""} ${where(t)} ${money(t.amount_cents)}`.toLowerCase().includes(s);
@@ -84,7 +95,7 @@ export default function Purchases() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{flaggedOnly ? "🚩 Flagged" : fund ? `${fund.icon ?? ""} ${fund.name}` : "All purchases"}</h1><p className="muted">{flaggedOnly ? `${rows.length} to look at` : monthLabel(month)}</p></div>
+        <div><h1>{flaggedOnly ? "🚩 Flagged" : fund ? `${fund.icon ?? ""} ${fund.name}` : "All purchases"}</h1><p className="muted">{flaggedOnly ? `${rows.length} to look at` : searchAll ? `${rows.length} found across every month` : monthLabel(month)}</p></div>
         <div className="btn-row">
           {!flaggedOnly && <>
             <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button>
@@ -110,7 +121,7 @@ export default function Purchases() {
           <button className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => { setFundId(null); history.replaceState(null, "", location.pathname); }}>See every fund</button>
         </div>
       )}
-      <input className="input" placeholder="Search store, amount, fund or note" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
+      <input className="input" placeholder="🔍 Search every month: store, amount or note" type="search" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
       <div className="card row-list">
         {rows.map((t) => (
           <div key={t.id} className="li" style={{ display: "grid", gap: 6, cursor: "pointer" }} onClick={() => setOpen(open === t.id ? null : t.id)}>
