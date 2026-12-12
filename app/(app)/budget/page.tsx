@@ -226,7 +226,7 @@ function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover }:
   return (
     <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <b style={{ flex: 1, fontSize: 15 }}>{f.icon} {f.name}</b>
+        <Link href={`/budget/purchases/?fund=${f.fund_id}&month=${f.month}`} style={{ flex: 1, fontSize: 15, fontWeight: 700, color: "inherit" }}>{f.icon} {f.name} <span className="muted small">›</span></Link>
         <span className="small" style={{ background: st.bg, color: st.fg, fontWeight: 700, padding: "3px 8px", borderRadius: 99, whiteSpace: "nowrap" }}>{verdict}</span>
       </div>
       {b > 0 && (

@@ -236,6 +236,7 @@ export default function Sort() {
                 <td>
                   <button className="linklike" style={{ fontWeight: 700 }} title="Rename this store" onClick={(e) => { e.stopPropagation(); store.rename(r); }}>{store.name(r)} <span className="muted small">✎</span></button>
                   <div className="small muted">{r.description}</div>
+                  {r.note && <div className="small">📝 {r.note}</div>}
                   {(storeCount.get(store.name(r)) ?? 0) > 1 && <button className="btn ghost sm" style={{ padding: "0 4px" }} onClick={(e) => { e.stopPropagation(); setOrder("store"); tickStore(store.name(r)); }}>Tick all {storeCount.get(store.name(r))}</button>}
                 </td>
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>
@@ -247,6 +248,7 @@ export default function Sort() {
                         <span className="muted">
                           {!r.fund_id && r.guess_fund_id && <>Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button> </>}
                           <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setSplitting(r); }}>Split</button>
+                          <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); const v = window.prompt("Note (what was it for?)", r.note ?? ""); if (v !== null) saveNote(r.id, v.trim()); }}>📝 Note</button>
                           <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); flagRow(r); }}>{r.flagged_at ? "🚩 Unflag" : "🚩 Flag"}</button>
                           {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => apply([r.id], f, c)} />}
                           {receiptFor.get(r.id) ? <ViewReceipt path={receiptFor.get(r.id)!} /> : <AttachReceipt txId={r.id} onDone={() => receipts.reload()} />}
