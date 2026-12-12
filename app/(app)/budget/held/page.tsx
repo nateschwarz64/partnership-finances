@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import type { Fund } from "@/lib/types";
+import { GiverPicker } from "@/components/GiverPicker";
 
 type Bal = { fund_id: string; in_cents: number; out_cents: number; balance_cents: number };
 type Gift = { id: string; fund_id: string; tx_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
@@ -15,7 +16,7 @@ export default function Held() {
   const bals = useQuery<Bal[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("*"));
   const gifts = useQuery<Gift[]>("held_gifts", (sb) => sb.from("pf_fund_gifts").select("*").order("gift_date", { ascending: false }).limit(500));
   const [adding, setAdding] = useState<string | null>(null);
-  const [giver, setGiver] = useState(""); const [amt, setAmt] = useState(""); const [note, setNote] = useState("");
+  const [giver, setGiver] = useState(""); const [partnerId, setPartnerId] = useState<string | null>(null); const [picking, setPicking] = useState(false); const [amt, setAmt] = useState(""); const [note, setNote] = useState("");
   const [on, setOn] = useState(new Date().toLocaleDateString("en-CA"));
 
   async function rename(f: Fund) {
@@ -28,9 +29,9 @@ export default function Held() {
   async function addGift(fund: string) {
     const cents = Math.round(parseFloat(amt.replace(/[$,]/g, "") || "0") * 100);
     if (!giver.trim() || cents <= 0) return toast("Add who gave it and how much");
-    const { error } = await supabase().from("pf_fund_gifts").insert({ fund_id: fund, giver: giver.trim(), amount_cents: cents, gift_date: on, note: note || null });
+    const { error } = await supabase().from("pf_fund_gifts").insert({ fund_id: fund, giver: giver.trim(), partner_id: partnerId, amount_cents: cents, gift_date: on, note: note || null });
     if (error) return toast(error.message);
-    setAdding(null); setGiver(""); setAmt(""); setNote(""); gifts.reload(); refreshAll();
+    setAdding(null); setGiver(""); setPartnerId(null); setAmt(""); setNote(""); gifts.reload(); refreshAll();
   }
   async function thank(g: Gift) {
     const thanked_at = g.thanked_at ? null : new Date().toLocaleDateString("en-CA");
@@ -73,7 +74,7 @@ export default function Held() {
               {adding === f.id && (
                 <div style={{ display: "grid", gap: 6, background: "var(--col)", padding: 10, borderRadius: 10 }}>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <input className="input" style={{ flex: "2 1 160px" }} placeholder="Who gave it" value={giver} onChange={(e) => setGiver(e.target.value)} autoFocus />
+                    <button className="btn" style={{ flex: "2 1 160px", justifyContent: "flex-start" }} onClick={() => setPicking(true)}>{giver || "Who gave it?"}</button>
                     <input className="input num" style={{ flex: "1 1 90px" }} inputMode="decimal" placeholder="$0" value={amt} onChange={(e) => setAmt(e.target.value)} />
                     <input className="input" style={{ flex: "1 1 140px" }} type="date" value={on} onChange={(e) => setOn(e.target.value)} />
                   </div>
@@ -82,6 +83,7 @@ export default function Held() {
                   <div className="small muted">For cash or checks. Bank deposits you sort to {f.name} are logged automatically.</div>
                 </div>
               )}
+              {picking && <GiverPicker title="Who gave it?" onDone={(g) => { setPicking(false); if (g) { setGiver(g.giver); setPartnerId(g.partner_id); } }} />}
               {list.map((g) => (
                 <div key={g.id} style={{ display: "flex", gap: 10, alignItems: "center", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
                   <div className="grow" style={{ flex: 1, minWidth: 0 }}>
