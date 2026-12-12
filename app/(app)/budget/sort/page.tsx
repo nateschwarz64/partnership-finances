@@ -144,6 +144,12 @@ export default function Sort() {
     if (sel.size) apply([...sel], fund, (data as Category).id);
   }
 
+  async function notRepeat(r: Tx) {
+    txs.set(all.map((x) => (x.id === r.id ? { ...x, status: "to_sort", duplicate_of: null } : x)));
+    const { error } = await supabase().from("pf_transactions").update({ status: "to_sort", duplicate_of: null }).eq("id", r.id);
+    if (error) { toast(error.message); txs.reload(); } else toast("Not a repeat. Sort it like any other");
+  }
+
   async function dropRepeat(id: string) {
     txs.set(all.filter((r) => r.id !== id));
     const { error } = await supabase().from("pf_transactions").delete().eq("id", id);
@@ -255,7 +261,7 @@ export default function Sort() {
                 <td className="num" style={{ textAlign: "right", whiteSpace: "nowrap", color: r.amount_cents > 0 ? "var(--grn)" : undefined }}>{r.amount_cents > 0 ? "+" : ""}{money(r.amount_cents)}</td>
                 <td style={{ paddingLeft: 12, paddingTop: 6, paddingBottom: 6 }} className="small">
                   {r.status === "review"
-                    ? <span>Looks like a repeat <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); dropRepeat(r.id); }}>Remove</button></span>
+                    ? <span>Looks like a repeat <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); dropRepeat(r.id); }}>Remove</button> <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); notRepeat(r); }}>Not a repeat</button> <Link className="btn ghost sm" href="/budget/repeats/" onClick={(e) => e.stopPropagation()}>Compare</Link></span>
                     : <div style={{ display: "grid", gap: 4 }}>
                         <InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id ?? r.guess_fund_id} catId={r.fund_id ? r.category_id : r.guess_category_id} onPick={(f, c) => apply([r.id], f, c)} />
                         <span className="muted">
