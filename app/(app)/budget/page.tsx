@@ -15,10 +15,10 @@ type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: n
 
 type Pace = { state: "none" | "good" | "tight" | "over" | "done"; projected: number; billsLeft: number; billsLeftCount: number };
 const STATE: Record<Pace["state"], { fg: string; bg: string }> = {
-  good: { fg: "var(--grn)", bg: "var(--grn-s)" }, tight: { fg: "var(--amb)", bg: "var(--amb-s)" },
-  over: { fg: "var(--red)", bg: "var(--red-s)" }, done: { fg: "var(--grn)", bg: "var(--grn-s)" }, none: { fg: "var(--muted)", bg: "var(--gry-s)" },
+  good: { fg: "var(--grn)", bg: "var(--grn-s)" }, tight: { fg: "var(--acc)", bg: "var(--acc-s)" },
+  over: { fg: "var(--amb)", bg: "var(--amb-s)" }, done: { fg: "var(--grn)", bg: "var(--grn-s)" }, none: { fg: "var(--muted)", bg: "var(--gry-s)" },
 };
-const FIT_FG: Record<Fit["kind"], string> = { fits: "var(--grn)", over: "var(--red)", under: "var(--blu)", new: "var(--muted)" };
+const FIT_FG: Record<Fit["kind"], string> = { fits: "var(--grn)", over: "var(--amb)", under: "var(--blu)", new: "var(--muted)" };
 
 // Each fund on its own: is it on pace to finish the month within budget, once the bills
 // still to come are counted? No pooled "left" total, so one fund's slack doesn't look spendable elsewhere.
@@ -116,13 +116,13 @@ export default function Budget() {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 18, color: "#fff", display: "grid", gap: 6, background: allGood ? "linear-gradient(135deg,#0F7C6E,#18A08C)" : "linear-gradient(135deg,#9A4A00,#C26A12)" }}>
+      <div className="card" style={{ padding: 18, color: "#fff", display: "grid", gap: 6, background: allGood ? "linear-gradient(135deg,#0F7C6E,#18A08C)" : "linear-gradient(135deg,#0F7C6E,#3E9C7E 55%,#C99A3A)" }}>
         <div style={{ opacity: 0.85, fontSize: 13 }}>{current ? `Day ${elapsed} of ${days}` : "How the month ended"}</div>
         <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.15 }}>
-          {current ? (allGood ? "Every fund is on pace 🎉" : `${heading.length} ${heading.length === 1 ? "fund is" : "funds are"} heading over`) : (allGood ? "Every fund stayed in budget 🎉" : `${heading.length} ${heading.length === 1 ? "fund" : "funds"} went over`)}
+          {current ? (allGood ? "Every fund is on pace 🎉" : `Mostly on track · ${heading.length} ${heading.length === 1 ? "fund is" : "funds are"} running a little ahead`) : (allGood ? "Every fund stayed in budget 🎉" : `${onPace} of ${budgeted.length} funds stayed in budget`)}
         </div>
         <div style={{ opacity: 0.92, fontSize: 14 }}>
-          {onPace} of {budgeted.length} on pace{heading.length ? ` · watch ${heading.map((x) => x.f.name).join(", ")}` : ""}
+          {onPace} of {budgeted.length} on pace{heading.length ? ` · keep an eye on ${heading.map((x) => x.f.name).join(", ")}` : ""}
         </div>
         {current && billsToCome.length > 0 && (
           <Link href="/budget/bills/" style={{ color: "#fff", fontSize: 13, opacity: 0.92, textDecoration: "underline" }}>
@@ -170,7 +170,7 @@ export default function Budget() {
           const src = coverFrom(spare.filter((x) => x.fund.id !== target.id));
           const others = spending.filter((f) => f.id !== target.id && !src.some((x) => x.fund.id === f.id));
           const p = paces.find((x) => x.f.fund_id === target.id)!;
-          return <MoveSheet title={`Cover ${target.name}`} month={month} kind="cover" amount={needOf(p.f, p.p)}
+          return <MoveSheet title={`Top up ${target.name}`} month={month} kind="cover" amount={needOf(p.f, p.p)}
             intro={src.length ? "Funds with room to spare are listed first." : "No fund has clear room to spare yet, so pick one to take from."}
             from={[...src.map((x) => opt(x.fund)), ...others.map(opt)]} to={[opt(target)]} toId={target.id} onClose={() => setSheet(null)} />;
         }
@@ -192,10 +192,10 @@ function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover }:
   const billPct = b ? Math.min(100 - spentPct, (100 * p.billsLeft) / b) : 0;
   const verdict = !b ? `${money(f.spent_cents, true)} spent · no budget`
     : p.state === "done" ? "All used ✓"
-    : f.spent_cents > b ? `Over by ${money(f.spent_cents - b, true)}`
+    : f.spent_cents > b ? `${money(f.spent_cents - b, true)} past budget`
     : !current ? `Finished ${money(b - f.spent_cents, true)} under`
-    : p.state === "over" ? `Heading over by about ${money(p.projected - b, true)}`
-    : p.state === "tight" ? "Tight, but on track"
+    : p.state === "over" ? `Running a little ahead · about ${money(p.projected - b, true)}`
+    : p.state === "tight" ? "Close, but on track"
     : "On pace";
   return (
     <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
@@ -219,13 +219,13 @@ function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover }:
       )}
       {(need > 0 || spare > 0) && (
         <div className="btn-row">
-          {need > 0 && <button className="btn sm" onClick={onCover}>Cover it ({money(need, true)})</button>}
+          {need > 0 && <button className="btn sm" onClick={onCover}>Top up from another fund</button>}
           {spare > 0 && <button className="btn sm" onClick={onMove}>Move spare ({money(spare, true)})</button>}
         </div>
       )}
       {fit.kind !== "new" && fit.kind !== "fits" && (
         <div className="small" style={{ color: FIT_FG[fit.kind] }}>
-          {fit.kind === "over" ? "This budget is usually too small" : "This budget is usually more than you need"}: {fit.text.split(" · ")[0].toLowerCase()}{fit.suggest !== null ? `, a typical month is ${money(fit.suggest, true)}` : ""}.
+          {fit.kind === "over" ? "This budget usually runs a bit short" : "This budget is usually more than you need"}: {fit.text.split(" · ")[0].toLowerCase()}{fit.suggest !== null ? `, a typical month is ${money(fit.suggest, true)}` : ""}.
         </div>
       )}
     </div>
