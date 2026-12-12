@@ -5,13 +5,14 @@ import { money, payee, shortDate } from "@/lib/format";
 import { toast } from "@/lib/data";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
+import { ReceiptImage } from "@/components/Receipts";
 
 type Part = { fund: string | null; cat: string | null; amount: string };
 const cents = (s: string) => Math.round(parseFloat(s.replace(/[$,]/g, "") || "0") * 100);
 
 // Split one purchase (a Costco run) across funds. Amounts are typed as positive dollars.
-export function SplitSheet({ tx, funds, cats, onClose, onDone }: {
-  tx: Tx; funds: Fund[]; cats: Category[]; onClose: () => void; onDone: () => void;
+export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
+  tx: Tx; receipt?: string | null; funds: Fund[]; cats: Category[]; onClose: () => void; onDone: () => void;
 }) {
   const total = Math.abs(tx.amount_cents);
   const [parts, setParts] = useState<Part[]>([
@@ -43,6 +44,7 @@ export function SplitSheet({ tx, funds, cats, onClose, onDone }: {
         <header><h2>Split {payee(tx.description)}</h2><button className="btn ghost sm" onClick={onClose}>Close</button></header>
         <div className="body">
           <div className="small muted">{shortDate(tx.tx_date)} · {money(total)} total</div>
+          {receipt && <ReceiptImage path={receipt} height={280} />}
           {parts.map((p, i) => (
             <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <InlineSort funds={funds} cats={cats} fundId={p.fund} catId={p.cat} onPick={(f, c) => set(i, { fund: f, cat: c })} />

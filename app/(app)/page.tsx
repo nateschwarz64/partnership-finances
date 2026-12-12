@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@/lib/data";
+import { SnapReceipt } from "@/components/Receipts";
 
 type Counts = { to_sort: number; review: number };
 
@@ -19,7 +20,7 @@ export default function Home() {
   ].filter(Boolean) as { t: string; s: string; h: string }[];
   return (
     <>
-      <div className="page-head"><div><h1>Next steps</h1></div></div>
+      <div className="page-head"><div><h1>Next steps</h1></div><SnapReceipt /></div>
       <div className="card row-list">
         {steps.map((s) => <Link key={s.t} href={s.h} className="li"><div className="grow"><div className="t">{s.t}</div><div className="sub">{s.s}</div></div><span className="btn sm">Go</span></Link>)}
         {c.data && !steps.length && <div className="empty"><b>You&apos;re all caught up</b>Nothing needs you right now.</div>}

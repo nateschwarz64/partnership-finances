@@ -6,6 +6,7 @@ import { money, payee, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { SplitSheet } from "@/components/SplitSheet";
+import { AttachReceipt, ViewReceipt } from "@/components/Receipts";
 
 // One table for everything waiting: tick rows, pick a fund and category, done.
 // Guesses come from what you've sorted before and from expected bills.
@@ -17,6 +18,8 @@ export default function Sort() {
   const [fund, setFund] = useState<string | null>(null);
   const [newCat, setNewCat] = useState("");
   const [splitting, setSplitting] = useState<Tx | null>(null);
+  const receipts = useQuery<{ tx_id: string; path: string }[]>("receipts_tx", (sb) => sb.from("pf_receipts").select("tx_id,path").not("tx_id", "is", null));
+  const receiptFor = useMemo(() => new Map((receipts.data ?? []).map((r) => [r.tx_id, r.path])), [receipts.data]);
   const [order, setOrder] = useState<"date" | "store" | "amount">("date");
   const all = txs.data ?? [];
   // Sorting by store puts all the Chick-fil-A lines (etc.) together so you can tick them as a group.
@@ -133,6 +136,7 @@ export default function Sort() {
                         <span className="muted">
                           {!r.fund_id && r.guess_fund_id && <>Guess. <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); apply([r.id], r.guess_fund_id!, r.guess_category_id); }}>Use it</button> </>}
                           <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setSplitting(r); }}>Split</button>
+                          {receiptFor.get(r.id) ? <ViewReceipt path={receiptFor.get(r.id)!} /> : <AttachReceipt txId={r.id} onDone={() => receipts.reload()} />}
                         </span>
                       </div>}
                 </td>
@@ -142,7 +146,7 @@ export default function Sort() {
         </table>
         {!rows.length && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
       </div>
-      {splitting && <SplitSheet tx={splitting} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
+      {splitting && <SplitSheet tx={splitting} receipt={receiptFor.get(splitting.id) ?? null} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
         onDone={() => { txs.set(rows.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}
     </>
   );
