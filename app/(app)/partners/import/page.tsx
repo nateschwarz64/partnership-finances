@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
@@ -65,6 +65,7 @@ export default function ImportAims() {
   const [st, setSt] = useState<Statement | null>(null);
   const [donors, setDonors] = useState<Donor[]>([]);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState<number | null>(null);
   const P = partners.data ?? [];
 
   async function read(file: File) {
@@ -123,17 +124,42 @@ export default function ImportAims() {
                   <div><div className="t">{d.first} {d.last}</div><div className="sub">{d.date ? shortDate(d.date) : ""}{d.memo ? ` · ${d.memo}` : ""}</div></div>
                   <b>{money(d.amount_cents)}</b>
                 </div>
-                <select className="input" value={d.pick} onChange={(e) => setDonors(donors.map((x, j) => (j === i ? { ...x, pick: e.target.value } : x)))}>
-                  <option value="new">➕ Add as a new partner</option>
-                  <option value="none">Don&apos;t link to a partner</option>
-                  {P.map((p) => <option key={p.id} value={p.id}>{pname(p)}</option>)}
-                </select>
+                <button className="btn sm" style={{ justifySelf: "start" }} onClick={() => setPicking(i)}>
+                  {d.pick === "new" ? "➕ New partner" : d.pick === "none" ? "Not linked" : `✓ ${pname(P.find((p) => p.id === d.pick))}`} · change
+                </button>
               </div>
             ))}
           </div>
+          {picking !== null && donors[picking] && (
+            <PartnerSearch partners={P} start={donors[picking].last || donors[picking].first} title={`${donors[picking].first} ${donors[picking].last}`.trim()}
+              onPick={(v) => { if (v) setDonors(donors.map((x, j) => (j === picking ? { ...x, pick: v } : x))); setPicking(null); }} />
+          )}
           <div className="btn-row"><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save statement"}</button><button className="btn ghost" onClick={() => { setSt(null); setDonors([]); }}>Cancel</button></div>
         </>
       )}
     </>
+  );
+}
+
+// Find a partner by typing; A to Z by first name. Also "add as new" or "don't link".
+function PartnerSearch({ partners, start, title, onPick }: { partners: Partner[]; start: string; title: string; onPick: (v: string | null) => void }) {
+  const [q, setQ] = useState(start);
+  const sorted = useMemo(() => [...partners].sort((a, b) => pname(a).localeCompare(pname(b))), [partners]);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = sorted.filter((p) => { const n = `${pname(p)} ${p.email ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); });
+  return (
+    <div className="scrim center" onClick={() => onPick(null)}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <header><h2>Who is {title}?</h2><button className="btn ghost sm" onClick={() => onPick(null)}>Close</button></header>
+        <div className="body">
+          <input className="input" style={{ fontSize: 16 }} type="search" placeholder="Type a name" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <div className="row-list" style={{ maxHeight: 340, overflowY: "auto" }}>
+            {hits.map((p) => <button key={p.id} className="li linklike" style={{ width: "100%", textAlign: "left" }} onClick={() => onPick(p.id)}><div className="t">{pname(p)}</div>{p.email && <div className="sub">{p.email}</div>}</button>)}
+            {!hits.length && <div className="small muted">No partner matches “{q}”.</div>}
+          </div>
+          <div className="btn-row"><button className="btn" onClick={() => onPick("new")}>➕ Add as a new partner</button><button className="btn ghost" onClick={() => onPick("none")}>Don&apos;t link</button></div>
+        </div>
+      </div>
+    </div>
   );
 }
