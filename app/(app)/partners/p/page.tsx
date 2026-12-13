@@ -4,7 +4,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
-import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
+import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 
 type FundGift = { id: string; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
@@ -20,6 +20,8 @@ export default function PartnerPage() {
   const notes = useQuery<PNote[]>(`notes:${id}`, (sb) => sb.from("pf_partner_notes").select("*").eq("partner_id", id).order("noted_on", { ascending: false }).order("created_at", { ascending: false }));
   const tasks = useQuery<Task[]>(`tasks:${id}`, (sb) => sb.from("pf_partner_tasks").select("*").eq("partner_id", id).is("done_at", null).order("due_on", { nullsFirst: false }));
   const baby = useQuery<FundGift[]>(`fundgifts:${id}`, (sb) => sb.from("pf_fund_gifts").select("id,giver,amount_cents,gift_date,note,thanked_at").eq("partner_id", id).order("gift_date", { ascending: false }));
+  const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
+  const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
   const [noteKind, setNoteKind] = useState("note");
@@ -56,7 +58,7 @@ export default function PartnerPage() {
     const s = (k: string) => String(f.get(k) ?? "").trim() || null;
     await patch({
       first_name: s("first") ?? "", last_name: s("last") ?? "", phone: s("phone"), email: s("email"), address: s("address"),
-      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"),
+      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"), how_met: s("how_met"), church: s("church"),
       tags: (s("tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     });
     setEditing(false);
@@ -103,6 +105,35 @@ export default function PartnerPage() {
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
   }
 
+  const hh = (hhs.data ?? []).find((h) => h.id === P.household_id) ?? null;
+  const members = hh ? (all.data ?? []).filter((x) => x.household_id === hh.id && x.id !== P.id) : [];
+  async function startHousehold() {
+    const { data, error } = await supabase().from("pf_households").insert({ name: P!.last_name ? `The ${P!.last_name}s` : pname(P), address: P!.address }).select("id").single();
+    if (error) return toast(error.message);
+    await patch({ household_id: data.id }); hhs.reload(); all.reload();
+  }
+  async function joinHousehold(hid: string) { await patch({ household_id: hid }); all.reload(); }
+  async function addMember(pid: string) {
+    const { error } = await supabase().from("pf_partners").update({ household_id: P!.household_id }).eq("id", pid);
+    if (error) return toast(error.message);
+    all.reload();
+  }
+  async function editHousehold(col: "name" | "address") {
+    if (!hh) return;
+    const v = window.prompt(col === "name" ? "Household name (how you'd write it on an envelope)" : "Household mailing address", (col === "name" ? hh.name : hh.address) ?? "");
+    if (v === null || (col === "name" && !v.trim())) return;
+    const { error } = await supabase().from("pf_households").update({ [col]: v.trim() || null }).eq("id", hh.id);
+    if (error) return toast(error.message);
+    hhs.reload();
+  }
+  async function mergeIn(dup: string) {
+    const d = (all.data ?? []).find((x) => x.id === dup);
+    if (!d || !window.confirm(`Move everything from ${pname(d)} (gifts, pledges, notes, follow-ups) into ${pname(P)} and hide ${pname(d)}?`)) return;
+    const { error } = await supabase().rpc("pf_merge_partners", { keep: P!.id, dup });
+    if (error) return toast(error.message);
+    toast("Merged"); reloadAll(); all.reload(); refreshAll();
+  }
+
   const G = gifts.data ?? [];
   const yr = today().slice(0, 4);
   const thisYear = G.filter((g) => g.gift_date.startsWith(yr)).reduce((s, g) => s + g.amount_cents, 0);
@@ -136,19 +167,55 @@ export default function PartnerPage() {
               <select className="input" name="contact" defaultValue={P.preferred_contact ?? ""}><option value="">—</option>{["Text", "Call", "Email", "Signal"].map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="field"><span>Birthday</span><input className="input" type="date" name="birthday" defaultValue={P.birthday ?? ""} /></label>
             <label className="field"><span>Anniversary</span><input className="input" type="date" name="anniversary" defaultValue={P.anniversary ?? ""} /></label>
+            <label className="field"><span>How we met</span><input className="input" name="how_met" defaultValue={P.how_met ?? ""} /></label>
+            <label className="field"><span>Church</span><input className="input" name="church" defaultValue={P.church ?? ""} /></label>
             <label className="field"><span>Tags (commas)</span><input className="input" name="tags" defaultValue={P.tags.join(", ")} /></label>
           </div>
           <label className="field"><span>Mailing address</span><textarea className="input" name="address" rows={2} defaultValue={P.address ?? ""} /></label>
           <label className="field"><span>Words on a bank deposit that mean they gave (optional)</span><input className="input" name="bank_match" defaultValue={P.bank_match ?? ""} /></label>
           <div className="btn-row"><button className="btn pri">Save</button><button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>
             <span className="grow" /><button type="button" className="btn ghost sm" onClick={archive}>Hide partner</button></div>
+          <label className="field"><span>Same person listed twice? Merge the other one into {pname(P)}</span>
+            <select className="input" value="" onChange={(e) => e.target.value && mergeIn(e.target.value)}>
+              <option value="">Pick the duplicate…</option>{(all.data ?? []).filter((x) => x.id !== P.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}{x.email ? ` · ${x.email}` : ""}</option>)}</select></label>
         </form>
       )}
 
       <div className="btn-row" style={{ flexWrap: "wrap" }}>
         {toggles.map(([k, l]) => <button key={k} className={`btn sm ${P[k] ? "pri" : ""}`} onClick={() => patch({ [k]: !P[k] } as Partial<Partner>)}>{P[k] ? "✓ " : ""}{l}</button>)}
       </div>
-      {P.address && !editing && <div className="card" style={{ padding: 12, whiteSpace: "pre-line" }}><span className="muted small">Mailing address</span><br />{P.address}</div>}
+      {(hh?.address || P.address) && !editing && <div className="card" style={{ padding: 12, whiteSpace: "pre-line" }}><span className="muted small">Mailing address{hh?.address ? " (household)" : ""}</span><br />{hh?.address || P.address}</div>}
+      {(P.how_met || P.church || P.birthday || P.anniversary) && !editing && (
+        <div className="card" style={{ padding: 12, display: "grid", gap: 4 }} >
+          {P.how_met && <div><span className="muted small">How we met</span> {P.how_met}</div>}
+          {P.church && <div><span className="muted small">Church</span> {P.church}</div>}
+          {P.birthday && <div><span className="muted small">Birthday</span> {shortDate(P.birthday)}</div>}
+          {P.anniversary && <div><span className="muted small">Anniversary</span> {shortDate(P.anniversary)}</div>}
+        </div>
+      )}
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div><b>🏠 {hh ? hh.name : "Household"}</b>{hh && <div className="sub">One card and one follow-up for everyone here</div>}</div>
+          {hh && <div className="btn-row"><button className="btn ghost sm" onClick={() => editHousehold("name")}>Rename</button><button className="btn ghost sm" onClick={() => editHousehold("address")}>Address</button></div>}
+        </div>
+        {hh ? (
+          <>
+            {members.map((m) => <Link key={m.id} href={`/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</Link>)}
+            <div className="li" style={{ display: "flex", gap: 8 }}>
+              <select className="input" value="" onChange={(e) => e.target.value && addMember(e.target.value)}>
+                <option value="">Add someone to this household…</option>{(all.data ?? []).filter((x) => x.household_id !== hh.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}</option>)}</select>
+              <button className="btn ghost sm" onClick={() => patch({ household_id: null })}>Leave</button>
+            </div>
+          </>
+        ) : (
+          <div className="li" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn sm" onClick={startHousehold}>Start a household</button>
+            {(hhs.data ?? []).length > 0 && <select className="input" style={{ flex: 1, minWidth: 160 }} value="" onChange={(e) => e.target.value && joinHousehold(e.target.value)}>
+              <option value="">Or join one…</option>{(hhs.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>}
+          </div>
+        )}
+      </div>
 
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups</b>

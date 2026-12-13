@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
 import { money, monthKey, shortDate } from "@/lib/format";
@@ -24,6 +24,10 @@ export default function Partners() {
   const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(6));
+  const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
+  // Make any follow-ups the rules call for (a week ahead), then show them.
+  useEffect(() => { supabase().rpc("pf_run_task_rules").then(({ data }: { data: number | null }) => { if (data) tasks.reload(); }); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
@@ -46,6 +50,7 @@ export default function Partners() {
   // Thank-yous: every one-time gift, and the first gift of a monthly partner. Regular monthly gifts don't need one each month.
   const toThank = useMemo(() => G.filter((g) => !g.thanked_at && (g.kind === "one_time" || !G.some((o) => o.partner_id === g.partner_id && o.kind === "monthly" && o.gift_date < g.gift_date))), [G]);
 
+  const hhName = new Map((households.data ?? []).map((h) => [h.id, h.name]));
   const ninety = new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA");
   const list = (partners.data ?? []).filter((p) => {
     if (filter === "monthly" && !monthlyIds.has(p.id)) return false;
@@ -57,7 +62,7 @@ export default function Partners() {
     if (filter === "neither" && (p.in_signal || p.in_email_list)) return false;
     if (filter === "quiet" && p.last_contact_on && p.last_contact_on >= ninety) return false;
     const s = q.trim().toLowerCase();
-    return !s || `${pname(p)} ${p.email ?? ""} ${p.phone ?? ""} ${p.tags.join(" ")}`.toLowerCase().includes(s);
+    return !s || `${pname(p)} ${p.email ?? ""} ${p.phone ?? ""} ${p.tags.join(" ")} ${hhName.get(p.household_id ?? "") ?? ""} ${p.church ?? ""}`.toLowerCase().includes(s);
   });
 
   async function setGoal() {
@@ -149,10 +154,10 @@ export default function Partners() {
 
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups ({(tasks.data ?? []).length})</b>
-          <button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div>
+          <div className="btn-row"><Link href="/partners/rules/" className="btn ghost sm">Rules</Link><button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div></div>
         {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
         {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
-        {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on. Add one from a partner&apos;s page.</div>}
+        {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on. Set up Rules to have them made for you.</div>}
       </div>
 
       <input className="input" type="search" placeholder="🔍 Find a partner" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
@@ -171,7 +176,7 @@ export default function Partners() {
                 <div className="t" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{pname(p)}{p.prays ? " 🙏" : ""}
                   {p.in_signal && <span className="chip" style={LIST_CHIP}>Signal</span>}
                   {p.in_email_list && <span className="chip" style={LIST_CHIP}>Email</span>}</div>
-                <div className="sub">{pledge ? `${money(pledge, true)}/mo` : lastGift.get(p.id) ? `Last gift ${lastGift.get(p.id)}` : "No gifts yet"}{p.last_contact_on ? ` · in touch ${p.last_contact_on}` : ""}</div>
+                <div className="sub">{p.household_id && hhName.get(p.household_id) ? `${hhName.get(p.household_id)} · ` : ""}{pledge ? `${money(pledge, true)}/mo` : lastGift.get(p.id) ? `Last gift ${lastGift.get(p.id)}` : "No gifts yet"}{p.last_contact_on ? ` · in touch ${p.last_contact_on}` : ""}</div>
               </div>
               <span className="muted">›</span>
             </Link>
