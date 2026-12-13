@@ -59,82 +59,115 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
   };
 }
 
-// Bring in an AIMS payroll file (twice a month): gifts go to each partner, the totals are kept, and the AIMS account balance updates.
+// Bring in AIMS payroll files (twice a month; pick one or a whole year): gifts go to each partner,
+// the totals are kept, and the AIMS account balance follows the newest statement.
+type Loaded = { file: string; st: Statement; donors: Donor[] };
+const nameKey = (d: { first: string; last: string }) => `${d.first} ${d.last}`.trim().toLowerCase();
+
 export default function ImportAims() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
-  const [st, setSt] = useState<Statement | null>(null);
-  const [donors, setDonors] = useState<Donor[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState<number | null>(null);
+  const [files, setFiles] = useState<Loaded[]>([]);
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const P = partners.data ?? [];
 
-  async function read(file: File) {
-    try {
-      let rows: Cell[][];
-      if (/\.csv$/i.test(file.name) || file.type === "text/csv") rows = parseCsv(await file.text()).map((r) => r.map(csvCell));
-      else { const { readSheet } = await import("read-excel-file/browser"); rows = (await readSheet(file)) as Cell[][]; }
-      const r = parse(rows, file.name, P);
-      setSt(r.st); setDonors(r.donors);
-    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't read that file"); }
+  async function read(list: FileList) {
+    const out: Loaded[] = [], bad: string[] = [];
+    for (const file of Array.from(list)) {
+      try {
+        let rows: Cell[][];
+        if (/\.csv$/i.test(file.name) || file.type === "text/csv") rows = parseCsv(await file.text()).map((r) => r.map(csvCell));
+        else { const { readSheet } = await import("read-excel-file/browser"); rows = (await readSheet(file)) as Cell[][]; }
+        const r = parse(rows, file.name, P);
+        out.push({ file: file.name, ...r });
+      } catch { bad.push(file.name); }
+    }
+    if (bad.length) toast(`Couldn't read ${bad.join(", ")}`);
+    const all = [...files, ...out].sort((a, b) => a.st.pay_date.localeCompare(b.st.pay_date));
+    setFiles(all);
+    const next = { ...picks };
+    for (const f of out) for (const d of f.donors) if (!(nameKey(d) in next)) next[nameKey(d)] = d.pick;
+    setPicks(next);
   }
+  // Everyone across all the files, once each.
+  const names = useMemo(() => {
+    const m = new Map<string, { key: string; label: string; count: number; total: number; last: string; first: string }>();
+    for (const f of files) for (const d of f.donors) {
+      const k = nameKey(d); const x = m.get(k) ?? { key: k, label: `${d.first} ${d.last}`.trim(), count: 0, total: 0, last: d.last, first: d.first };
+      x.count++; x.total += d.amount_cents; m.set(k, x);
+    }
+    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [files]);
+  const dupDates = new Set(files.map((f) => f.st.pay_date).filter((d, i, a) => a.indexOf(d) !== i));
+
   async function save() {
-    if (!st) return;
-    setBusy(true);
-    const gifts = donors.map(({ pick, ...d }) => ({ ...d, partner_id: pick !== "new" && pick !== "none" ? pick : null, new_partner: pick === "new" }));
-    const { data, error } = await supabase().rpc("pf_import_aims", { statement: st, gifts });
-    setBusy(false);
-    if (error) return toast(error.message);
-    const r = data as { added: number; skipped: number; created: number; account_updated: boolean };
-    toast(`${r.added} gifts saved${r.skipped ? `, ${r.skipped} already in` : ""}${r.created ? `, ${r.created} new partners` : ""}${r.account_updated ? " · AIMS balance updated" : ""}`);
+    if (dupDates.size) return toast("Two statements have the same payday. Fix the dates first.");
+    const tally = { added: 0, skipped: 0, created: 0, matched: 0 };
+    const made = new Map<string, string>(); // new partners made in an earlier file
+    for (const f of files) {
+      setBusy(`Saving ${f.st.pay_date}…`);
+      const gifts = f.donors.map(({ pick: _p, ...d }) => {
+        const pick = made.get(nameKey(d)) ?? picks[nameKey(d)] ?? "new";
+        return { ...d, partner_id: pick !== "new" && pick !== "none" ? pick : null, new_partner: pick === "new" };
+      });
+      const { data, error } = await supabase().rpc("pf_import_aims", { statement: f.st, gifts });
+      if (error) { setBusy(null); return toast(`${f.file}: ${error.message}`); }
+      const r = data as { added: number; skipped: number; created: number; matched: number; new_partners: Record<string, string> };
+      tally.added += r.added; tally.skipped += r.skipped; tally.created += r.created; tally.matched += r.matched ?? 0;
+      for (const [k, v] of Object.entries(r.new_partners ?? {})) made.set(k, v);
+    }
+    setBusy(null);
+    toast(`${files.length} statement${files.length > 1 ? "s" : ""}: ${tally.added} gifts added${tally.matched ? `, ${tally.matched} matched to gifts already here` : ""}${tally.skipped ? `, ${tally.skipped} already in` : ""}${tally.created ? `, ${tally.created} new partners` : ""}`);
     refreshAll();
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
   }
-  const line = (label: string, v: number | null, sign = "") => v ? <div className="li" style={{ display: "flex", justifyContent: "space-between" }}><span>{label}</span><b>{sign}{money(v)}</b></div> : null;
+  const pickLabel = (v: string | undefined) => (v === "new" || !v ? "➕ New partner" : v === "none" ? "Not linked" : `✓ ${pname(P.find((p) => p.id === v))}`);
+  const current = names.find((n) => n.key === picking);
 
   return (
     <>
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
-        <h1>Bring in an AIMS statement</h1>
-        <p className="muted">Pick the payroll file AIMS sends twice a month. It stays between your phone and your database.</p>
+        <h1>Bring in AIMS statements</h1>
+        <p className="muted">Pick one payroll file, or a whole year&apos;s at once. They stay between your phone and your database.</p>
       </div></div>
       <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
-        <b>Choose the file (.csv or .xlsx)</b>
-        <input type="file" accept=".csv,.xlsx,text/csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+        <b>{files.length ? "Add more files" : "Choose files (.csv or .xlsx)"}</b>
+        <input type="file" multiple accept=".csv,.xlsx,text/csv" onChange={(e) => { if (e.target.files?.length) read(e.target.files); e.target.value = ""; }} />
       </label>
 
-      {st && (
+      {files.length > 0 && (
         <>
           <div className="card row-list">
-            <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Payday</b>
-              <input className="input" type="date" value={st.pay_date} onChange={(e) => setSt({ ...st, pay_date: e.target.value })} style={{ maxWidth: 170 }} /></div>
-            {line("Donations", st.gross_cents)}
-            {line("AIMS fee", st.fee_cents, "− ")}
-            {line("Into reserves", st.to_reserves_cents)}
-            {line("Out of reserves", st.from_reserves_cents)}
-            {line("From AIMS", st.from_aims_cents)}
-            {line("Pay", st.net_pay_cents)}
-            {line("Reserves now (AIMS account)", st.reserve_balance_cents)}
-          </div>
-          <div className="card row-list">
-            <div className="li"><b>{donors.length} gifts</b><div className="sub">Check who each one is from. New names become partners.</div></div>
-            {donors.map((d, i) => (
-              <div key={d.key + i} className="li" style={{ display: "grid", gap: 6 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <div><div className="t">{d.first} {d.last}</div><div className="sub">{d.date ? shortDate(d.date) : ""}{d.memo ? ` · ${d.memo}` : ""}</div></div>
-                  <b>{money(d.amount_cents)}</b>
+            <div className="li"><b>{files.length} statement{files.length > 1 ? "s" : ""}</b><div className="sub">Payday comes from the file name. Fix any that look wrong.</div></div>
+            {files.map((f, i) => (
+              <div key={f.file + i} className="li" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input className="input" type="date" value={f.st.pay_date} style={{ maxWidth: 160, borderColor: dupDates.has(f.st.pay_date) ? "var(--amb)" : undefined }}
+                  onChange={(e) => setFiles(files.map((x, j) => (j === i ? { ...x, st: { ...x.st, pay_date: e.target.value } } : x)))} />
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="t">{money(f.st.gross_cents)} donations · {f.donors.length} gifts</div>
+                  <div className="sub">{money(f.st.fee_cents)} fee · {money(f.st.net_pay_cents)} pay{f.st.reserve_balance_cents != null ? ` · reserves ${money(f.st.reserve_balance_cents, true)}` : ""}</div>
                 </div>
-                <button className="btn sm" style={{ justifySelf: "start" }} onClick={() => setPicking(i)}>
-                  {d.pick === "new" ? "➕ New partner" : d.pick === "none" ? "Not linked" : `✓ ${pname(P.find((p) => p.id === d.pick))}`} · change
-                </button>
+                <button className="linklike muted" aria-label="Remove file" onClick={() => setFiles(files.filter((_, j) => j !== i))}>✕</button>
               </div>
             ))}
           </div>
-          {picking !== null && donors[picking] && (
-            <PartnerSearch partners={P} start={donors[picking].last || donors[picking].first} title={`${donors[picking].first} ${donors[picking].last}`.trim()}
-              onPick={(v) => { if (v) setDonors(donors.map((x, j) => (j === picking ? { ...x, pick: v } : x))); setPicking(null); }} />
+          <div className="card row-list">
+            <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. You only do this once per name, for every statement.</div></div>
+            {names.map((n) => (
+              <div key={n.key} className="li" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div className="grow" style={{ minWidth: 0 }}><div className="t">{n.label}</div><div className="sub">{n.count} gift{n.count > 1 ? "s" : ""} · {money(n.total)}</div></div>
+                <button className={`btn sm ${picks[n.key] === "new" ? "" : "ghost"}`} onClick={() => setPicking(n.key)}>{pickLabel(picks[n.key])}</button>
+              </div>
+            ))}
+          </div>
+          {current && (
+            <PartnerSearch partners={P} start={current.last || current.first} title={current.label}
+              onPick={(v) => { if (v) setPicks({ ...picks, [current.key]: v }); setPicking(null); }} />
           )}
-          <div className="btn-row"><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save statement"}</button><button className="btn ghost" onClick={() => { setSt(null); setDonors([]); }}>Cancel</button></div>
+          <div className="btn-row"><button className="btn pri" disabled={!!busy} onClick={save}>{busy ?? `Save ${files.length} statement${files.length > 1 ? "s" : ""}`}</button>
+            <button className="btn ghost" onClick={() => { setFiles([]); setPicks({}); }}>Start over</button></div>
         </>
       )}
     </>
