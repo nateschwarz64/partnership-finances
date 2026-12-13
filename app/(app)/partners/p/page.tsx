@@ -285,13 +285,18 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
             <div className="btn-row"><button className="btn pri sm">Save gift</button></div>
           </form>
         )}
-        {(pledges.data ?? []).map((x) => (
-          <div key={x.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <div className="grow"><div className="t">{money(x.amount_cents, true)} a month<span className="muted small">{who(x.partner_id)}</span></div>
-              <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ended ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
-            {activePledge(x) && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>Stopped</button>}
-          </div>
-        ))}
+        {[...(pledges.data ?? [])].sort((a, b) => Number(activePledge(b)) - Number(activePledge(a))).map((x) => {
+          const on = activePledge(x), future = !!x.start_date && x.start_date > today();
+          const st = on ? { t: "● Active", c: "var(--grn)", bg: "var(--grn-s)" } : future ? { t: "Starts soon", c: "var(--blu)", bg: "var(--blu-s)" } : { t: "Ended", c: "var(--muted)", bg: "var(--gry-s)" };
+          return (
+            <div key={x.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center", borderLeft: `4px solid ${st.c}`, opacity: on || future ? 1 : 0.7 }}>
+              <div className="grow"><div className="t">{money(x.amount_cents, true)} a month<span className="muted small">{who(x.partner_id)}</span>{" "}
+                <span style={{ fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: st.c, background: st.bg }}>{st.t}</span></div>
+                <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ${on ? "ends" : "ended"} ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
+              {on && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>They stopped…</button>}
+            </div>
+          );
+        })}
         {G.slice(0, 24).map((g) => (
           <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <div className="grow"><div className="t">{money(g.amount_cents)} <span className="muted small">{g.kind === "monthly" ? "monthly" : "one-time"}</span></div>
