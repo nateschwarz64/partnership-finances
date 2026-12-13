@@ -41,17 +41,22 @@ export default function Partners() {
 
   const byId = useMemo(() => new Map((partners.data ?? []).map((p) => [p.id, p])), [partners.data]);
   const pl = pledges.data ?? [], G = gifts.data ?? [];
-  const pledged = pl.filter((p) => activePledge(p)).reduce((s, p) => s + p.amount_cents, 0);
+  // AIMS is the organization, not a partner: its own money doesn't count toward the partnership goal.
+  const aimsIds = new Set((partners.data ?? []).filter((p) => `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim().toUpperCase() === "AIMS").map((p) => p.id));
+  const notAims = (id: string | null) => !id || !aimsIds.has(id);
+  const pledged = pl.filter((p) => activePledge(p) && notAims(p.partner_id)).reduce((s, p) => s + p.amount_cents, 0);
   const goalCents = goal.data?.support_goal_cents ?? 0;
   // What the budget needs: this month's fund budgets, plus payroll taxes on the pay, plus the AIMS fee on donations.
   const budgetNeed = (budgets.data ?? []).reduce((s, b) => s + (b.budget_cents ?? 0), 0);
   const tax = Number(goal.data?.support_tax_pct ?? 0), fee = Number(goal.data?.support_fee_pct ?? 10);
-  const needed = Math.round(budgetNeed / (1 - tax / 100) / (1 - fee / 100) / 500) * 500;
+  // AIMS's own monthly money is added to the pay after the fee, so partners only need to cover the rest.
+  const aimsMonthly = pl.filter((p) => activePledge(p) && !notAims(p.partner_id)).reduce((t, p) => t + p.amount_cents, 0);
+  const needed = Math.max(0, Math.round((budgetNeed / (1 - tax / 100) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
   const pct = goalCents ? Math.round((pledged / goalCents) * 100) : 0;
   const m = monthKey();
-  const thisMonth = G.filter((g) => g.gift_date >= m).reduce((s, g) => s + g.amount_cents, 0);
+  const thisMonth = G.filter((g) => g.gift_date >= m && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
   const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
-  const monthlyIds = new Set(pl.filter((p) => activePledge(p)).map((p) => p.partner_id));
+  const monthlyIds = new Set(pl.filter((p) => activePledge(p) && notAims(p.partner_id)).map((p) => p.partner_id));
 
   // Thank-yous: every one-time gift, and the first gift of a monthly partner. Regular monthly gifts don't need one each month.
   const toThank = useMemo(() => G.filter((g) => !g.thanked_at && (g.kind === "one_time" || !G.some((o) => o.partner_id === g.partner_id && o.kind === "monthly" && o.gift_date < g.gift_date))), [G]);
@@ -134,7 +139,7 @@ export default function Partners() {
         <div style={{ height: 10, background: "rgba(255,255,255,.25)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "#fff", borderRadius: 6 }} /></div>
         <div style={{ fontSize: 14, opacity: 0.92 }}>{monthlyIds.size} monthly partners{goalCents > pledged ? ` · ${money(goalCents - pledged, true)} a month to go` : " · goal reached 🎉"} · {money(thisMonth, true)} received this month</div>
         {showGoal && budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
-          This month&apos;s budget is {money(budgetNeed, true)}{tax ? ` + ${tax}% taxes` : ""}{fee ? ` + ${fee}% AIMS fee` : ""}{tax || fee ? ` = ${money(needed, true)} in donations` : ""}.{" "}
+          This month&apos;s budget is {money(budgetNeed, true)}{tax ? ` + ${tax}% taxes` : ""}{aimsMonthly ? ` − ${money(aimsMonthly, true)} from AIMS` : ""}{fee ? ` + ${fee}% AIMS fee` : ""}{tax || fee || aimsMonthly ? ` = ${money(needed, true)} from partners` : ""}.{" "}
           {Math.abs(needed - goalCents) >= 500 ? (needed > goalCents ? `That's ${money(needed - goalCents, true)} more than the goal.` : `That's ${money(goalCents - needed, true)} under the goal.`) : "The goal covers it."}
         </div>}
         {!showGoal && <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline", justifySelf: "start" }} onClick={() => setShowGoal(true)}>Goal &amp; budget math</button>}
