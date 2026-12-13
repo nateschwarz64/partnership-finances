@@ -46,6 +46,8 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const [noteText, setNoteText] = useState("");
   const [giftForm, setGiftForm] = useState(false);
   const [pledgeForm, setPledgeForm] = useState(false);
+  const [openMonth, setOpenMonth] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const P = p.data?.[0];
   if (p.data === null && !p.error) return <p className="muted">Loading…</p>;
@@ -161,6 +163,21 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const thisYear = G.filter((g) => g.gift_date.startsWith(yr)).reduce((s, g) => s + g.amount_cents, 0);
   const lifetime = G.reduce((s, g) => s + g.amount_cents, 0);
   const monthly = (pledges.data ?? []).filter((x) => activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
+  // Each month: what came in next to what was promised then.
+  const byMonth = (() => {
+    const PL = pledges.data ?? [];
+    const keys = new Set(G.map((g) => g.gift_date.slice(0, 7)));
+    const now = today().slice(0, 7);
+    for (const x of PL) if (x.amount_cents && x.start_date) {
+      const d = new Date(`${x.start_date.slice(0, 7)}-01T12:00:00`);
+      for (let i = 0; i < 36; i++) { const k = d.toLocaleDateString("en-CA").slice(0, 7); if (k > now || (x.end_date && k > x.end_date.slice(0, 7))) break; keys.add(k); d.setMonth(d.getMonth() + 1); }
+    }
+    return [...keys].sort().reverse().map((k) => {
+      const gifts = G.filter((g) => g.gift_date.startsWith(k));
+      const promised = PL.filter((x) => activePledge(x, `${k}-15`)).reduce((t, x) => t + x.amount_cents, 0);
+      return { key: k, label: new Date(`${k}-01T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" }), gifts, got: gifts.reduce((t, g) => t + g.amount_cents, 0), promised };
+    });
+  })();
   const toggles: [keyof Partner, string][] = [["prays", "🙏 Prays for us"], ["in_signal", "Signal update list"], ["in_email_list", "Email update list"]];
 
   return (
@@ -262,8 +279,8 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
       {tab === "admin" && (<>
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div><b>Giving</b><div className="sub">{money(thisYear, true)} this year · {money(lifetime, true)} in all</div></div>
-          <div className="btn-row"><button className="btn ghost sm" onClick={() => setPledgeForm(!pledgeForm)}>Monthly</button><button className="btn ghost sm" onClick={() => setGiftForm(!giftForm)}>Log a gift</button></div>
+          <div><b>🤝 Promised each month</b><div className="sub">What they said they&apos;d give</div></div>
+          <button className="btn ghost sm" onClick={() => setPledgeForm(!pledgeForm)}>{pledgeForm ? "Close" : "Add"}</button>
         </div>
         {pledgeForm && (
           <form className="li" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPledge(e.currentTarget); }}>
@@ -274,6 +291,26 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
             <div className="btn-row"><button className="btn pri sm">Save monthly gift</button></div>
           </form>
         )}
+        {[...(pledges.data ?? [])].sort((a, b) => Number(activePledge(b)) - Number(activePledge(a))).map((x) => {
+          const on = activePledge(x), future = !!x.start_date && x.start_date > today();
+          const st = on ? { t: "● Active", c: "var(--grn)", bg: "var(--grn-s)" } : future ? { t: "Starts soon", c: "var(--blu)", bg: "var(--blu-s)" } : { t: "Ended", c: "var(--muted)", bg: "var(--gry-s)" };
+          return (
+            <div key={x.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center", borderLeft: `4px solid ${st.c}`, opacity: on || future ? 1 : 0.7 }}>
+              <div className="grow"><div className="t">{money(x.amount_cents, true)} a month promised<span className="muted small">{who(x.partner_id)}</span>{" "}
+                <span style={{ fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: st.c, background: st.bg }}>{st.t}</span></div>
+                <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ${on ? "ends" : "ended"} ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
+              {on && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>They stopped…</button>}
+            </div>
+          );
+        })}
+        {pledges.data && !pledges.data.length && !pledgeForm && <div className="li muted small">No monthly promise. They give when they can.</div>}
+      </div>
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div><b>💵 Received</b><div className="sub">{money(thisYear, true)} this year · {money(lifetime, true)} in all</div></div>
+          <button className="btn ghost sm" onClick={() => setGiftForm(!giftForm)}>{giftForm ? "Close" : "Log a gift"}</button>
+        </div>
         {giftForm && (
           <form className="li" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addGift(e.currentTarget); }}>
             <div className="form-2">
@@ -285,27 +322,30 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
             <div className="btn-row"><button className="btn pri sm">Save gift</button></div>
           </form>
         )}
-        {[...(pledges.data ?? [])].sort((a, b) => Number(activePledge(b)) - Number(activePledge(a))).map((x) => {
-          const on = activePledge(x), future = !!x.start_date && x.start_date > today();
-          const st = on ? { t: "● Active", c: "var(--grn)", bg: "var(--grn-s)" } : future ? { t: "Starts soon", c: "var(--blu)", bg: "var(--blu-s)" } : { t: "Ended", c: "var(--muted)", bg: "var(--gry-s)" };
+        {byMonth.slice(0, showAll ? undefined : 12).map((m) => {
+          const st = m.promised ? (m.got >= m.promised * 0.98 ? { t: "✓ All of it", c: "var(--grn)", bg: "var(--grn-s)" } : m.got ? { t: `Part: ${money(m.got, true)} of ${money(m.promised, true)}`, c: "var(--amb)", bg: "var(--amb-s)" } : { t: "Nothing came in", c: "var(--muted)", bg: "var(--gry-s)" })
+            : { t: "Extra gift", c: "var(--blu)", bg: "var(--blu-s)" };
+          const open = openMonth === m.key;
           return (
-            <div key={x.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center", borderLeft: `4px solid ${st.c}`, opacity: on || future ? 1 : 0.7 }}>
-              <div className="grow"><div className="t">{money(x.amount_cents, true)} a month<span className="muted small">{who(x.partner_id)}</span>{" "}
-                <span style={{ fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: st.c, background: st.bg }}>{st.t}</span></div>
-                <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ${on ? "ends" : "ended"} ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
-              {on && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>They stopped…</button>}
+            <div key={m.key} style={{ borderLeft: `4px solid ${st.c}` }}>
+              <button className="li linklike" style={{ width: "100%", display: "flex", gap: 10, alignItems: "center", textAlign: "left" }} onClick={() => setOpenMonth(open ? null : m.key)}>
+                <div className="grow"><div className="t">{m.label} · {money(m.got)}</div>
+                  <div className="sub">{m.promised ? `${money(m.promised, true)} promised · ` : ""}{m.gifts.length} gift{m.gifts.length === 1 ? "" : "s"}{m.gifts.some((g) => !g.thanked_at) ? " · not all thanked" : ""}</div></div>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 10, color: st.c, background: st.bg, whiteSpace: "nowrap" }}>{st.t}</span>
+                <span className="muted">{open ? "▾" : "›"}</span>
+              </button>
+              {open && m.gifts.map((g) => (
+                <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center", paddingLeft: 28 }}>
+                  <div className="grow"><div className="t">{money(g.amount_cents)}</div>
+                    <div className="sub">{shortDate(g.gift_date)}{who(g.partner_id)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
+                  <button className={`btn sm ${g.thanked_at ? "ghost" : ""}`} onClick={() => thankGift(g)}>{g.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>
+                </div>
+              ))}
             </div>
           );
         })}
-        {G.slice(0, 24).map((g) => (
-          <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <div className="grow"><div className="t">{money(g.amount_cents)} <span className="muted small">{g.kind === "monthly" ? "monthly" : "one-time"}</span></div>
-              <div className="sub">{shortDate(g.gift_date)} {g.gift_date.slice(0, 4)}{who(g.partner_id)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
-            <button className={`btn sm ${g.thanked_at ? "ghost" : ""}`} onClick={() => thankGift(g)}>{g.thanked_at ? "✓ Thanked" : "Thanked"}</button>
-          </div>
-        ))}
-        {G.length > 24 && <div className="li muted small">and {G.length - 24} earlier gifts</div>}
-        {gifts.data && !G.length && !giftForm && <div className="li muted small">No gifts yet.</div>}
+        {byMonth.length > 12 && <button className="li linklike" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `Show ${byMonth.length - 12} earlier months`}</button>}
+        {gifts.data && !G.length && !giftForm && <div className="li muted small">Nothing received yet.</div>}
       </div>
       {(baby.data ?? []).length > 0 && (
         <div className="card row-list">
