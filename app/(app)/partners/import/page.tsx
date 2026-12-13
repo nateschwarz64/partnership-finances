@@ -131,7 +131,6 @@ export default function ImportAims() {
     refreshAll();
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
   }
-  const pickLabel = (v: string | undefined) => (v === "new" || !v ? "➕ New partner" : v === "none" ? "Not linked" : `✓ ${pname(P.find((p) => p.id === v))}`);
   const current = names.find((n) => n.key === picking);
 
   return (
@@ -164,12 +163,21 @@ export default function ImportAims() {
           </div>
           <div className="card row-list">
             <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. You only do this once per name, for every statement.</div></div>
-            {names.map((n) => (
-              <div key={n.key} className="li" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <div className="grow" style={{ minWidth: 0 }}><div className="t">{n.label}</div><div className="sub">{n.count} gift{n.count > 1 ? "s" : ""} · {money(n.total)}</div></div>
-                <button className={`btn sm ${picks[n.key] === "new" ? "" : "ghost"}`} onClick={() => setPicking(n.key)}>{pickLabel(picks[n.key])}</button>
-              </div>
-            ))}
+            {names.map((n) => {
+              const v = picks[n.key];
+              const matched = v && v !== "new" && v !== "none" ? P.find((p) => p.id === v) : undefined;
+              return (
+                <div key={n.key} className="li" style={{ display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <div className="t">{n.label}</div><span className="muted small">{n.count} gift{n.count > 1 ? "s" : ""} · {money(n.total)}</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="small">{matched ? <>Goes to <b>{pname(matched)}</b></> : v === "none" ? "Not linked to anyone" : "Will be added as a new partner"}</span>
+                    <button className="btn sm" onClick={() => setPicking(n.key)}>{matched ? "Match to someone else" : "Match to a contact"}</button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
           {current && (
             <PartnerSearch partners={P} start={current.last || current.first} title={`Who is ${current.label}?`}
