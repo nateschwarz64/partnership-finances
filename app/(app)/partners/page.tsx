@@ -24,7 +24,7 @@ export default function Partners() {
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
   const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
-  const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(6));
+  const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(1));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
@@ -33,6 +33,9 @@ export default function Partners() {
   }, []);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [showGoal, setShowGoal] = useState(false);
+  const [moreThanks, setMoreThanks] = useState(false);
+  const [moreTasks, setMoreTasks] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
 
@@ -130,17 +133,17 @@ export default function Partners() {
         <div style={{ fontSize: 30, fontWeight: 800 }}>{money(pledged, true)} <span style={{ fontSize: 16, opacity: 0.9 }}>of {money(goalCents, true)} · {pct}%</span></div>
         <div style={{ height: 10, background: "rgba(255,255,255,.25)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "#fff", borderRadius: 6 }} /></div>
         <div style={{ fontSize: 14, opacity: 0.92 }}>{monthlyIds.size} monthly partners{goalCents > pledged ? ` · ${money(goalCents - pledged, true)} a month to go` : " · goal reached 🎉"} · {money(thisMonth, true)} received this month</div>
-        {budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
+        {showGoal && budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
           This month&apos;s budget is {money(budgetNeed, true)}{tax ? ` + ${tax}% taxes` : ""}{fee ? ` + ${fee}% AIMS fee` : ""}{tax || fee ? ` = ${money(needed, true)} in donations` : ""}.{" "}
           {Math.abs(needed - goalCents) >= 500 ? (needed > goalCents ? `That's ${money(needed - goalCents, true)} more than the goal.` : `That's ${money(goalCents - needed, true)} under the goal.`) : "The goal covers it."}
         </div>}
-        <div className="btn-row" style={{ flexWrap: "wrap" }}>
+        {!showGoal && <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline", justifySelf: "start" }} onClick={() => setShowGoal(true)}>Goal &amp; budget math</button>}
+        {showGoal && <div className="btn-row" style={{ flexWrap: "wrap" }}>
           {budgetNeed > 0 && Math.abs(needed - goalCents) >= 500 && <button className="btn sm" onClick={useNeeded}>Use {money(needed, true)} as the goal</button>}
           <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setGoal}>Change the goal</button>
           <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_tax_pct", "Payroll taxes taken from your pay (%)", tax)}>Taxes: {tax}%</button>
           <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
-          <Link href="/partners/year-end/" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }}>Year-end thank-yous</Link>
-        </div>
+        </div>}
       </div>
 
       {adding && (
@@ -156,24 +159,11 @@ export default function Partners() {
         </form>
       )}
 
-      <div className="card row-list">
-        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>AIMS statements</b>
-          <div className="btn-row"><Link href="/partners/statements/" className="btn ghost sm">All {new Date().getFullYear()}</Link><Link href="/partners/import/" className="btn ghost sm">Bring in</Link></div></div>
-        <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
-        {missingCount > 0 && <Link href="/partners/statements/" className="li" style={{ color: "var(--amb)" }}>{missingCount} statement{missingCount > 1 ? "s" : ""} missing this year ›</Link>}
-        {(stmts.data ?? []).map((t) => (
-          <div key={t.id} className="li">
-            <div className="t">{shortDate(t.pay_date)} payday · {money(t.net_pay_cents)} pay</div>
-            <div className="sub">{money(t.gross_cents)} donations − {money(t.fee_cents)} AIMS fee{t.to_reserves_cents ? ` · ${money(t.to_reserves_cents)} into reserves` : ""}{t.from_reserves_cents ? ` · ${money(t.from_reserves_cents)} out of reserves` : ""}{t.from_aims_cents ? ` · ${money(t.from_aims_cents)} from AIMS` : ""}{t.reserve_balance_cents != null ? ` · reserves ${money(t.reserve_balance_cents, true)}` : ""}</div>
-          </div>
-        ))}
-        {stmts.data && !stmts.data.length && <div className="li muted small">Bring in the payroll file AIMS sends twice a month: gifts land on each partner and the AIMS account balance updates.</div>}
-      </div>
-
       {toThank.length > 0 && (
         <div className="card row-list">
           <div className="li"><b>🙏 Thank-yous to send ({toThank.length})</b></div>
-          {toThank.slice(0, 15).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
+          {toThank.slice(0, moreThanks ? 30 : 3).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
+          {toThank.length > 3 && <button className="li linklike" onClick={() => setMoreThanks(!moreThanks)}>{moreThanks ? "Show less" : `Show ${toThank.length - 3} more`}</button>}
         </div>
       )}
 
@@ -181,7 +171,8 @@ export default function Partners() {
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups ({(tasks.data ?? []).length})</b>
           <div className="btn-row"><Link href="/partners/rules/" className="btn ghost sm">Rules</Link><button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div></div>
         {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
-        {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
+        {(tasks.data ?? []).slice(0, moreTasks ? undefined : 4).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
+        {(tasks.data ?? []).length > 4 && <button className="li linklike" onClick={() => setMoreTasks(!moreTasks)}>{moreTasks ? "Show less" : `Show ${(tasks.data ?? []).length - 4} more`}</button>}
         {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on. Set up Rules to have them made for you.</div>}
       </div>
 
@@ -205,6 +196,14 @@ export default function Partners() {
             </Link>
         ))}
         {partners.data && !list.length && <div className="li muted">No one matches.</div>}
+      </div>
+
+      <div className="card row-list">
+        <div className="li"><b>Admin</b><div className="sub">Statements and paperwork</div></div>
+        <Link href="/partners/import/" className="li">Bring in AIMS statements ›</Link>
+        <Link href="/partners/statements/" className="li" style={missingCount > 0 ? { color: "var(--amb)" } : undefined}>{new Date().getFullYear()} statements{missingCount > 0 ? ` · ${missingCount} missing` : ""}{stmts.data?.[0] ? ` · last payday ${shortDate(stmts.data[0].pay_date)}` : ""} ›</Link>
+        <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
+        <Link href="/partners/year-end/" className="li">Year-end thank-yous ›</Link>
       </div>
     </>
   );
