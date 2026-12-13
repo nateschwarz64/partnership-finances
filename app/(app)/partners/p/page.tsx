@@ -23,6 +23,7 @@ export default function PartnerPage() {
   const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<"rel" | "admin">(() => (typeof window !== "undefined" && new URLSearchParams(location.search).get("tab") === "admin" ? "admin" : "rel"));
   const [addingTask, setAddingTask] = useState(false);
   const [noteKind, setNoteKind] = useState("note");
   const [noteText, setNoteText] = useState("");
@@ -58,7 +59,7 @@ export default function PartnerPage() {
     const s = (k: string) => String(f.get(k) ?? "").trim() || null;
     await patch({
       first_name: s("first") ?? "", last_name: s("last") ?? "", phone: s("phone"), email: s("email"), address: s("address"),
-      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"), how_met: s("how_met"), church: s("church"),
+      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"), how_met: s("how_met"), family: s("family"), church: s("church"),
       tags: (s("tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     });
     setEditing(false);
@@ -134,6 +135,7 @@ export default function PartnerPage() {
     toast("Merged"); reloadAll(); all.reload(); refreshAll();
   }
 
+  const prayers = (notes.data ?? []).filter((n) => n.kind === "prayer");
   const G = gifts.data ?? [];
   const yr = today().slice(0, 4);
   const thisYear = G.filter((g) => g.gift_date.startsWith(yr)).reduce((s, g) => s + g.amount_cents, 0);
@@ -167,6 +169,7 @@ export default function PartnerPage() {
               <select className="input" name="contact" defaultValue={P.preferred_contact ?? ""}><option value="">—</option>{["Text", "Call", "Email", "Signal"].map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="field"><span>Birthday</span><input className="input" type="date" name="birthday" defaultValue={P.birthday ?? ""} /></label>
             <label className="field"><span>Anniversary</span><input className="input" type="date" name="anniversary" defaultValue={P.anniversary ?? ""} /></label>
+            <label className="field" style={{ gridColumn: "1 / -1" }}><span>Family (spouse, kids&apos; names and ages)</span><textarea className="input" name="family" rows={2} defaultValue={P.family ?? ""} /></label>
             <label className="field"><span>How we met</span><input className="input" name="how_met" defaultValue={P.how_met ?? ""} /></label>
             <label className="field"><span>Church</span><input className="input" name="church" defaultValue={P.church ?? ""} /></label>
             <label className="field"><span>Tags (commas)</span><input className="input" name="tags" defaultValue={P.tags.join(", ")} /></label>
@@ -181,42 +184,29 @@ export default function PartnerPage() {
         </form>
       )}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}>
-        {toggles.map(([k, l]) => <button key={k} className={`btn sm ${P[k] ? "pri" : ""}`} onClick={() => patch({ [k]: !P[k] } as Partial<Partner>)}>{P[k] ? "✓ " : ""}{l}</button>)}
+      <div className="btn-row">
+        <button className={`btn sm ${tab === "rel" ? "pri" : ""}`} onClick={() => setTab("rel")}>💬 Relationship</button>
+        <button className={`btn sm ${tab === "admin" ? "pri" : ""}`} onClick={() => setTab("admin")}>💵 Giving &amp; admin</button>
       </div>
-      {(hh?.address || P.address) && !editing && <div className="card" style={{ padding: 12, whiteSpace: "pre-line" }}><span className="muted small">Mailing address{hh?.address ? " (household)" : ""}</span><br />{hh?.address || P.address}</div>}
-      {(P.how_met || P.church || P.birthday || P.anniversary) && !editing && (
-        <div className="card" style={{ padding: 12, display: "grid", gap: 4 }} >
+
+      {tab === "rel" && (<>
+      {!editing && (P.family || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
+        <div className="card" style={{ padding: 12, display: "grid", gap: 4 }}>
+          {P.family && <div style={{ whiteSpace: "pre-line" }}><span className="muted small">Family</span> {P.family}</div>}
+          {members.length > 0 && <div><span className="muted small">Household</span> {members.map((m, i) => <span key={m.id}>{i ? ", " : ""}<Link href={`/partners/p/?id=${m.id}`}>{pname(m)}</Link></span>)}</div>}
           {P.how_met && <div><span className="muted small">How we met</span> {P.how_met}</div>}
           {P.church && <div><span className="muted small">Church</span> {P.church}</div>}
           {P.birthday && <div><span className="muted small">Birthday</span> {shortDate(P.birthday)}</div>}
           {P.anniversary && <div><span className="muted small">Anniversary</span> {shortDate(P.anniversary)}</div>}
         </div>
       )}
-
-      <div className="card row-list">
-        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div><b>🏠 {hh ? hh.name : "Household"}</b>{hh && <div className="sub">One card and one follow-up for everyone here</div>}</div>
-          {hh && <div className="btn-row"><button className="btn ghost sm" onClick={() => editHousehold("name")}>Rename</button><button className="btn ghost sm" onClick={() => editHousehold("address")}>Address</button></div>}
+      {!editing && !P.family && <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setEditing(true)}>+ Add family (spouse, kids&apos; names)</button>}
+      {prayers.length > 0 && (
+        <div className="card row-list">
+          <div className="li"><b>🙏 Praying for</b></div>
+          {prayers.slice(0, 5).map((n) => <div key={n.id} className="li" style={{ whiteSpace: "pre-line" }}><div className="sub">{shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}</div>{n.note}</div>)}
         </div>
-        {hh ? (
-          <>
-            {members.map((m) => <Link key={m.id} href={`/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</Link>)}
-            <div className="li" style={{ display: "flex", gap: 8 }}>
-              <select className="input" value="" onChange={(e) => e.target.value && addMember(e.target.value)}>
-                <option value="">Add someone to this household…</option>{(all.data ?? []).filter((x) => x.household_id !== hh.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}</option>)}</select>
-              <button className="btn ghost sm" onClick={() => patch({ household_id: null })}>Leave</button>
-            </div>
-          </>
-        ) : (
-          <div className="li" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn sm" onClick={startHousehold}>Start a household</button>
-            {(hhs.data ?? []).length > 0 && <select className="input" style={{ flex: 1, minWidth: 160 }} value="" onChange={(e) => e.target.value && joinHousehold(e.target.value)}>
-              <option value="">Or join one…</option>{(hhs.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>}
-          </div>
-        )}
-      </div>
-
+      )}
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups</b>
           <button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div>
@@ -224,7 +214,23 @@ export default function PartnerPage() {
         {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={P} onChange={reloadAll} />)}
         {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on.</div>}
       </div>
+      <div className="card row-list">
+        <div className="li"><b>Notes</b></div>
+        <div className="li" style={{ display: "grid", gap: 8 }}>
+          <div className="btn-row" style={{ flexWrap: "wrap" }}>{NOTE_KINDS.map((k) => <button key={k} className={`btn sm ${noteKind === k ? "pri" : ""}`} onClick={() => setNoteKind(k)}>{NOTE_ICON[k] ?? ""} {k[0].toUpperCase() + k.slice(1)}</button>)}</div>
+          <textarea className="input" rows={2} placeholder={noteKind === "prayer" ? "What can we pray for?" : "What happened, what to remember"} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+          <div className="btn-row"><button className="btn pri sm" disabled={!noteText.trim()} onClick={addNote}>Save note</button></div>
+        </div>
+        {(notes.data ?? []).map((n) => (
+          <div key={n.id} className="li" style={{ display: "flex", gap: 10 }}>
+            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}</div>{n.note}</div>
+            <button className="linklike muted" aria-label="Remove note" onClick={() => removeNote(n)}>✕</button>
+          </div>
+        ))}
+      </div>
+      </>)}
 
+      {tab === "admin" && (<>
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div><b>Giving</b><div className="sub">{money(thisYear, true)} this year · {money(lifetime, true)} in all</div></div>
@@ -267,7 +273,6 @@ export default function PartnerPage() {
         {G.length > 24 && <div className="li muted small">and {G.length - 24} earlier gifts</div>}
         {gifts.data && !G.length && !giftForm && <div className="li muted small">No gifts yet.</div>}
       </div>
-
       {(baby.data ?? []).length > 0 && (
         <div className="card row-list">
           <div className="li"><b>🐣 Gifts for our daughter</b></div>
@@ -280,20 +285,33 @@ export default function PartnerPage() {
         </div>
       )}
 
-      <div className="card row-list">
-        <div className="li"><b>Notes</b></div>
-        <div className="li" style={{ display: "grid", gap: 8 }}>
-          <div className="btn-row" style={{ flexWrap: "wrap" }}>{NOTE_KINDS.map((k) => <button key={k} className={`btn sm ${noteKind === k ? "pri" : ""}`} onClick={() => setNoteKind(k)}>{NOTE_ICON[k] ?? ""} {k[0].toUpperCase() + k.slice(1)}</button>)}</div>
-          <textarea className="input" rows={2} placeholder={noteKind === "prayer" ? "What can we pray for?" : "What happened, what to remember"} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
-          <div className="btn-row"><button className="btn pri sm" disabled={!noteText.trim()} onClick={addNote}>Save note</button></div>
-        </div>
-        {(notes.data ?? []).map((n) => (
-          <div key={n.id} className="li" style={{ display: "flex", gap: 10 }}>
-            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}</div>{n.note}</div>
-            <button className="linklike muted" aria-label="Remove note" onClick={() => removeNote(n)}>✕</button>
-          </div>
-        ))}
+      <div className="btn-row" style={{ flexWrap: "wrap" }}>
+        {toggles.map(([k, l]) => <button key={k} className={`btn sm ${P[k] ? "pri" : ""}`} onClick={() => patch({ [k]: !P[k] } as Partial<Partner>)}>{P[k] ? "✓ " : ""}{l}</button>)}
       </div>
+      {(hh?.address || P.address) && !editing && <div className="card" style={{ padding: 12, whiteSpace: "pre-line" }}><span className="muted small">Mailing address{hh?.address ? " (household)" : ""}</span><br />{hh?.address || P.address}</div>}
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div><b>🏠 {hh ? hh.name : "Household"}</b>{hh && <div className="sub">One card and one follow-up for everyone here</div>}</div>
+          {hh && <div className="btn-row"><button className="btn ghost sm" onClick={() => editHousehold("name")}>Rename</button><button className="btn ghost sm" onClick={() => editHousehold("address")}>Address</button></div>}
+        </div>
+        {hh ? (
+          <>
+            {members.map((m) => <Link key={m.id} href={`/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</Link>)}
+            <div className="li" style={{ display: "flex", gap: 8 }}>
+              <select className="input" value="" onChange={(e) => e.target.value && addMember(e.target.value)}>
+                <option value="">Add someone to this household…</option>{(all.data ?? []).filter((x) => x.household_id !== hh.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}</option>)}</select>
+              <button className="btn ghost sm" onClick={() => patch({ household_id: null })}>Leave</button>
+            </div>
+          </>
+        ) : (
+          <div className="li" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn sm" onClick={startHousehold}>Start a household</button>
+            {(hhs.data ?? []).length > 0 && <select className="input" style={{ flex: 1, minWidth: 160 }} value="" onChange={(e) => e.target.value && joinHousehold(e.target.value)}>
+              <option value="">Or join one…</option>{(hhs.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>}
+          </div>
+        )}
+      </div>
+      </>)}
     </>
   );
 }
