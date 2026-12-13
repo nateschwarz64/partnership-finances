@@ -128,6 +128,28 @@ export default function Partners() {
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${data.id}`;
   }
 
+  // One clear next step, then the few after it. Order: follow-ups due, thank-yous, statements, reaching out.
+  const todayIso = new Date().toLocaleDateString("en-CA");
+  const nextSteps = (() => {
+    const out: { icon: string; text: string; why: string; href: string }[] = [];
+    const link = (id: string | null | undefined) => (id ? `/partners/p/?id=${id}` : "/partners/");
+    for (const t of (tasks.data ?? []).filter((t) => t.due_on && t.due_on <= todayIso).slice(0, 3))
+      out.push({ icon: "✅", text: t.title, why: `Follow-up due ${shortDate(t.due_on!)}`, href: link(t.partner_id) });
+    for (const g of toThank.slice(0, 3)) {
+      const who = g.partner_id ? pname(byId.get(g.partner_id)) : g.donor_name || "a giver";
+      out.push({ icon: "🙏", text: `Thank ${who}`, why: `${money(g.amount_cents)} on ${shortDate(g.gift_date)}`, href: link(g.partner_id) });
+    }
+    if (yearStmts.data) {
+      const miss = matchPeriods(new Date().getFullYear(), todayIso, yearStmts.data).filter((r) => !r.stmt);
+      const last = miss[miss.length - 1];
+      if (last) out.push({ icon: "📄", text: `Bring in the AIMS statement for ${last.label}`, why: miss.length > 1 ? `${miss.length} this year are missing` : `Payday was around ${shortDate(last.payday)}`, href: "/partners/import/" });
+    }
+    const quiet = (partners.data ?? []).filter((p) => monthlyIds.has(p.id) && (!p.last_contact_on || p.last_contact_on < ninety))
+      .sort((a, b) => (a.last_contact_on ?? "").localeCompare(b.last_contact_on ?? ""));
+    for (const p of quiet.slice(0, 2)) out.push({ icon: "💬", text: `Reach out to ${pname(p)}`, why: p.last_contact_on ? `Last in touch ${shortDate(p.last_contact_on)}` : "Monthly partner, no contact logged yet", href: link(p.id) });
+    return out;
+  })();
+
   return (
     <>
       <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
@@ -150,6 +172,25 @@ export default function Partners() {
           <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
         </div>}
       </div>
+
+      {partners.data && tasks.data && gifts.data && (
+        <div className="card row-list">
+          <div className="li"><b>👉 Your next step</b></div>
+          {nextSteps[0] ? (
+            <Link href={nextSteps[0].href} className="li" style={{ display: "flex", gap: 12, alignItems: "center", background: "var(--blu-s)" }}>
+              <span style={{ fontSize: 26 }}>{nextSteps[0].icon}</span>
+              <div className="grow"><div className="t" style={{ fontSize: 17, fontWeight: 700 }}>{nextSteps[0].text}</div><div className="sub">{nextSteps[0].why}</div></div>
+              <span className="muted">›</span>
+            </Link>
+          ) : <div className="li">🎉 You&apos;re all caught up. Nice work.</div>}
+          {nextSteps.length > 1 && <div className="li muted small">Then:</div>}
+          {nextSteps.slice(1, 4).map((x, i) => (
+            <Link key={i} href={x.href} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <span>{x.icon}</span><div className="grow"><div className="t">{x.text}</div><div className="sub">{x.why}</div></div><span className="muted">›</span>
+            </Link>
+          ))}
+        </div>
+      )}
 
       {adding && (
         <form className="card" style={{ padding: 14, display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPartner(e.currentTarget); }}>
