@@ -5,12 +5,15 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { pname, type Partner } from "@/lib/partners";
+import { isoDate, num, parseCsv } from "@/lib/bank";
 
 type Cell = string | number | boolean | Date | null;
 type Donor = { key: string; date: string; amount_cents: number; first: string; last: string; email: string; phone: string; address: string; memo: string; pick: string };
 type Statement = { pay_date: string; gross_cents: number; fee_cents: number; to_reserves_cents: number; from_reserves_cents: number; from_aims_cents: number; net_pay_cents: number; reserve_start_cents: number | null; reserve_balance_cents: number | null };
 
-const iso = (v: Cell) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : "");
+const iso = (v: Cell) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "string" ? isoDate(v.trim().split(/[ T]/)[0]) ?? "" : "");
+// CSV cells come in as text: numbers become numbers so the totals read the same as from Excel.
+const csvCell = (c: string): Cell => { const t = c.trim(); return !t ? null : /^\(?-?\$?[\d,]*\.?\d+\)?$/.test(t) ? num(t) : t; };
 const str = (v: Cell) => (v == null ? "" : String(v).trim());
 const cents = (v: Cell) => Math.round(Math.abs(Number(v) || 0) * 100);
 
@@ -66,8 +69,9 @@ export default function ImportAims() {
 
   async function read(file: File) {
     try {
-      const { readSheet } = await import("read-excel-file/browser");
-      const rows = (await readSheet(file)) as Cell[][];
+      let rows: Cell[][];
+      if (/\.csv$/i.test(file.name) || file.type === "text/csv") rows = parseCsv(await file.text()).map((r) => r.map(csvCell));
+      else { const { readSheet } = await import("read-excel-file/browser"); rows = (await readSheet(file)) as Cell[][]; }
       const r = parse(rows, file.name, P);
       setSt(r.st); setDonors(r.donors);
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn't read that file"); }
@@ -94,8 +98,8 @@ export default function ImportAims() {
         <p className="muted">Pick the payroll file AIMS sends twice a month. It stays between your phone and your database.</p>
       </div></div>
       <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
-        <b>Choose the file (.xlsx)</b>
-        <input type="file" accept=".xlsx" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+        <b>Choose the file (.csv or .xlsx)</b>
+        <input type="file" accept=".csv,.xlsx,text/csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
       </label>
 
       {st && (
