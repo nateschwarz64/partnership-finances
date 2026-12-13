@@ -1,9 +1,154 @@
-import { Soon } from "@/components/Soon";
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { toast, useQuery } from "@/lib/data";
+import { money, monthKey } from "@/lib/format";
+import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
+import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 
+type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet";
+const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
+
+// Partners at a glance: support against the goal, who to thank, what to follow up on, and everyone.
 export default function Partners() {
+  const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
+  const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
+  const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
+  const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
+  const goal = useQuery<{ support_goal_cents: number; support_extra_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_extra_pct").eq("id", 1).single());
+  const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [adding, setAdding] = useState(false);
+  const [addingTask, setAddingTask] = useState(false);
+
+  const byId = useMemo(() => new Map((partners.data ?? []).map((p) => [p.id, p])), [partners.data]);
+  const pl = pledges.data ?? [], G = gifts.data ?? [];
+  const pledged = pl.filter((p) => activePledge(p)).reduce((s, p) => s + p.amount_cents, 0);
+  const goalCents = goal.data?.support_goal_cents ?? 0;
+  // What the budget needs: this month's fund budgets, grossed up for taxes and fees taken before pay.
+  const budgetNeed = (budgets.data ?? []).reduce((s, b) => s + (b.budget_cents ?? 0), 0);
+  const extra = Number(goal.data?.support_extra_pct ?? 0);
+  const needed = Math.round(budgetNeed / (1 - extra / 100) / 500) * 500;
+  const pct = goalCents ? Math.round((pledged / goalCents) * 100) : 0;
+  const m = monthKey();
+  const thisMonth = G.filter((g) => g.gift_date >= m).reduce((s, g) => s + g.amount_cents, 0);
+  const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
+  const monthlyIds = new Set(pl.filter((p) => activePledge(p)).map((p) => p.partner_id));
+
+  // Thank-yous: every one-time gift, and the first gift of a monthly partner. Regular monthly gifts don't need one each month.
+  const toThank = useMemo(() => G.filter((g) => !g.thanked_at && (g.kind === "one_time" || !G.some((o) => o.partner_id === g.partner_id && o.kind === "monthly" && o.gift_date < g.gift_date))), [G]);
+
+  const ninety = new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA");
+  const list = (partners.data ?? []).filter((p) => {
+    if (filter === "monthly" && !monthlyIds.has(p.id)) return false;
+    if (filter === "occasional" && (monthlyIds.has(p.id) || !lastGift.has(p.id))) return false;
+    if (filter === "prays" && !p.prays) return false;
+    if (filter === "quiet" && p.last_contact_on && p.last_contact_on >= ninety) return false;
+    const s = q.trim().toLowerCase();
+    return !s || `${pname(p)} ${p.email ?? ""} ${p.phone ?? ""} ${p.tags.join(" ")}`.toLowerCase().includes(s);
+  });
+
+  async function setGoal() {
+    const v = window.prompt("Monthly support goal ($)", String(goalCents / 100));
+    if (v === null) return;
+    const c = Math.round(parseFloat(v.replace(/[$,]/g, "")) * 100);
+    if (!c) return;
+    const { error } = await supabase().from("pf_settings").update({ support_goal_cents: c }).eq("id", 1);
+    if (error) return toast(error.message);
+    goal.reload();
+  }
+  async function useNeeded() {
+    const { error } = await supabase().from("pf_settings").update({ support_goal_cents: needed }).eq("id", 1);
+    if (error) return toast(error.message);
+    toast(`Goal is now ${money(needed, true)} a month`); goal.reload();
+  }
+  async function setExtra() {
+    const v = window.prompt("Extra on top of the budget for taxes and fees (%). For example 25 if about a quarter of support goes to taxes, admin fees and benefits.", String(extra));
+    if (v === null) return;
+    const n = parseFloat(v);
+    if (!(n >= 0 && n < 100)) return toast("Use a number from 0 to 99");
+    const { error } = await supabase().from("pf_settings").update({ support_extra_pct: n }).eq("id", 1);
+    if (error) return toast(error.message);
+    goal.reload();
+  }
+  async function addPartner(form: HTMLFormElement) {
+    const f = new FormData(form);
+    const row = { first_name: String(f.get("first") ?? "").trim(), last_name: String(f.get("last") ?? "").trim(), phone: String(f.get("phone") ?? "").trim() || null, email: String(f.get("email") ?? "").trim() || null };
+    if (!row.first_name && !row.last_name) return toast("Add a name");
+    const { data, error } = await supabase().from("pf_partners").insert(row).select("id").single();
+    if (error) return toast(error.message);
+    location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${data.id}`;
+  }
+
   return (
-    <Soon title="Partners" phase="phase 2">
-      <p>Partners, gifts, the monthly support goal, and who to thank, text or call this week.</p>
-    </Soon>
+    <>
+      <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people</p></div>
+        <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
+
+      <div className="card" style={{ padding: 18, display: "grid", gap: 8, background: "linear-gradient(135deg,#0F7C6E,#18A08C)", color: "#fff" }}>
+        <div style={{ fontSize: 13, opacity: 0.9 }}>Monthly support pledged</div>
+        <div style={{ fontSize: 30, fontWeight: 800 }}>{money(pledged, true)} <span style={{ fontSize: 16, opacity: 0.9 }}>of {money(goalCents, true)} · {pct}%</span></div>
+        <div style={{ height: 10, background: "rgba(255,255,255,.25)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "#fff", borderRadius: 6 }} /></div>
+        <div style={{ fontSize: 14, opacity: 0.92 }}>{monthlyIds.size} monthly partners{goalCents > pledged ? ` · ${money(goalCents - pledged, true)} a month to go` : " · goal reached 🎉"} · {money(thisMonth, true)} received this month</div>
+        {budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
+          This month&apos;s budget is {money(budgetNeed, true)}{extra ? `; with ${extra}% for taxes and fees that's ${money(needed, true)}` : ""}.{" "}
+          {Math.abs(needed - goalCents) >= 500 ? (needed > goalCents ? `That's ${money(needed - goalCents, true)} more than the goal.` : `That's ${money(goalCents - needed, true)} under the goal.`) : "The goal covers it."}
+        </div>}
+        <div className="btn-row" style={{ flexWrap: "wrap" }}>
+          {budgetNeed > 0 && Math.abs(needed - goalCents) >= 500 && <button className="btn sm" onClick={useNeeded}>Use {money(needed, true)} as the goal</button>}
+          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setGoal}>Change the goal</button>
+          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setExtra}>Taxes and fees: {extra}%</button>
+          <Link href="/partners/year-end/" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }}>Year-end thank-yous</Link>
+        </div>
+      </div>
+
+      {adding && (
+        <form className="card" style={{ padding: 14, display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPartner(e.currentTarget); }}>
+          <b>New partner</b>
+          <div className="form-2">
+            <label className="field"><span>First name</span><input className="input" name="first" autoFocus /></label>
+            <label className="field"><span>Last name</span><input className="input" name="last" /></label>
+            <label className="field"><span>Phone</span><input className="input" name="phone" inputMode="tel" /></label>
+            <label className="field"><span>Email</span><input className="input" name="email" inputMode="email" /></label>
+          </div>
+          <div className="btn-row"><button className="btn pri">Add</button><button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
+        </form>
+      )}
+
+      {toThank.length > 0 && (
+        <div className="card row-list">
+          <div className="li"><b>🙏 Thank-yous to send ({toThank.length})</b></div>
+          {toThank.slice(0, 15).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
+        </div>
+      )}
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups ({(tasks.data ?? []).length})</b>
+          <button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div>
+        {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
+        {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
+        {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on. Add one from a partner&apos;s page.</div>}
+      </div>
+
+      <input className="input" type="search" placeholder="🔍 Find a partner" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
+      <div className="btn-row" style={{ flexWrap: "wrap" }}>{FILTERS.map(([k, l]) => <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
+      <div className="card row-list">
+        {list.map((p) => {
+          const pledge = pl.filter((x) => x.partner_id === p.id && activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
+          return (
+            <Link key={p.id} href={`/partners/p/?id=${p.id}`} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="t">{pname(p)}{p.prays ? " 🙏" : ""}</div>
+                <div className="sub">{pledge ? `${money(pledge, true)}/mo` : lastGift.get(p.id) ? `Last gift ${lastGift.get(p.id)}` : "No gifts yet"}{p.last_contact_on ? ` · in touch ${p.last_contact_on}` : ""}</div>
+              </div>
+              <span className="muted">›</span>
+            </Link>
+          );
+        })}
+        {partners.data && !list.length && <div className="li muted">No one matches.</div>}
+      </div>
+    </>
   );
 }
