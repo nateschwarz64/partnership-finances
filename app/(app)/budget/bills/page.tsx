@@ -32,8 +32,10 @@ export default function Bills() {
   const isNow = month === monthKey();
 
   async function save(b: Partial<Bill>) {
-    if (!b.name?.trim() || !b.amount_cents) return toast("Give it a name and an amount");
-    const row = { name: b.name.trim(), payee_key: b.payee_key ?? null, amount_cents: b.amount_cents, frequency: b.frequency ?? "monthly",
+    const parts = (b.parts ?? []).filter((x) => x.label.trim() || x.amount_cents).map((x) => ({ label: x.label.trim() || "Part", amount_cents: x.amount_cents }));
+    const amount = parts.length ? parts.reduce((t, x) => t + x.amount_cents, 0) : b.amount_cents;
+    if (!b.name?.trim() || !amount) return toast("Give it a name and an amount");
+    const row = { name: b.name.trim(), payee_key: b.payee_key ?? null, amount_cents: amount, parts, frequency: b.frequency ?? "monthly",
       month_due: b.frequency && b.frequency !== "monthly" ? b.month_due ?? +month.slice(5, 7) : null, day_due: b.day_due ?? 1,
       fund_id: b.fund_id ?? null, category_id: b.category_id ?? null, autopay: !!b.autopay };
     const sb = supabase();
@@ -121,7 +123,28 @@ export default function Bills() {
             <header><h2>{edit.id ? edit.name : "New bill"}</h2><button className="btn ghost sm" onClick={() => setEdit(null)}>Close</button></header>
             <div className="body">
               <label className="small">Name<input className="input" value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Internet" /></label>
-              <label className="small">Amount<input className="input num" inputMode="decimal" value={edit.amount_cents ? (edit.amount_cents / 100).toFixed(2) : ""} onChange={(e) => setEdit({ ...edit, amount_cents: Math.round(parseFloat(e.target.value.replace(/[$,]/g, "") || "0") * 100) })} placeholder="$0.00" /></label>
+              {(edit.parts ?? []).length ? (
+                <div className="small" style={{ display: "grid", gap: 6 }}>
+                  <div>What&apos;s in it <span className="muted">· total {money((edit.parts ?? []).reduce((t, x) => t + x.amount_cents, 0))}</span></div>
+                  {(edit.parts ?? []).map((x, i) => (
+                    <div key={i} style={{ display: "flex", gap: 6 }}>
+                      <input className="input" style={{ flex: 2 }} value={x.label} placeholder="e.g. Property taxes" onChange={(e) => setEdit({ ...edit, parts: (edit.parts ?? []).map((y, j) => (j === i ? { ...y, label: e.target.value } : y)) })} />
+                      <input className="input num" style={{ flex: 1 }} inputMode="decimal" defaultValue={x.amount_cents ? (x.amount_cents / 100).toFixed(2) : ""} placeholder="$0.00"
+                        onChange={(e) => setEdit({ ...edit, parts: (edit.parts ?? []).map((y, j) => (j === i ? { ...y, amount_cents: Math.round(parseFloat(e.target.value.replace(/[$,]/g, "") || "0") * 100) } : y)) })} />
+                      <button className="btn ghost sm" aria-label="Remove part" onClick={() => setEdit({ ...edit, parts: (edit.parts ?? []).filter((_, j) => j !== i) })}>✕</button>
+                    </div>
+                  ))}
+                  <button className="linklike" style={{ justifySelf: "start" }} onClick={() => setEdit({ ...edit, parts: [...(edit.parts ?? []), { label: "", amount_cents: 0 }] })}>+ Add a part</button>
+                  <div className="muted">When your escrow changes, update taxes or insurance here and the bill amount follows.</div>
+                </div>
+              ) : (
+                <>
+                                <label className="small">Amount<input className="input num" inputMode="decimal" value={edit.amount_cents ? (edit.amount_cents / 100).toFixed(2) : ""} onChange={(e) => setEdit({ ...edit, amount_cents: Math.round(parseFloat(e.target.value.replace(/[$,]/g, "") || "0") * 100) })} placeholder="$0.00" /></label>
+                  <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setEdit({ ...edit, parts: /mortgage/i.test(edit.name ?? "")
+                    ? [{ label: "Principal & interest", amount_cents: 0 }, { label: "Property taxes (escrow)", amount_cents: 0 }, { label: "Homeowners insurance (escrow)", amount_cents: 0 }]
+                    : [{ label: "", amount_cents: edit.amount_cents ?? 0 }, { label: "", amount_cents: 0 }] })}>Break it down into parts (like escrow)</button>
+                </>
+              )}
               <div style={{ display: "flex", gap: 8 }}>
                 <label className="small" style={{ flex: 1 }}>How often<select className="input" value={edit.frequency ?? "monthly"} onChange={(e) => setEdit({ ...edit, frequency: e.target.value as Freq })}>
                   {(Object.keys(FREQ) as Freq[]).map((f) => <option key={f} value={f}>{FREQ[f]}</option>)}</select></label>

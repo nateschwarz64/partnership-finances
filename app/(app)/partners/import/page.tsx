@@ -1,0 +1,135 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { refreshAll, toast, useQuery } from "@/lib/data";
+import { money, shortDate } from "@/lib/format";
+import { pname, type Partner } from "@/lib/partners";
+
+type Cell = string | number | boolean | Date | null;
+type Donor = { key: string; date: string; amount_cents: number; first: string; last: string; email: string; phone: string; address: string; memo: string; pick: string };
+type Statement = { pay_date: string; gross_cents: number; fee_cents: number; to_reserves_cents: number; from_reserves_cents: number; from_aims_cents: number; net_pay_cents: number; reserve_start_cents: number | null; reserve_balance_cents: number | null };
+
+const iso = (v: Cell) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : "");
+const str = (v: Cell) => (v == null ? "" : String(v).trim());
+const cents = (v: Cell) => Math.round(Math.abs(Number(v) || 0) * 100);
+
+// Read an AIMS payroll statement: a donor list, then the totals (gross, A&D fee, reserves, From AIMS, net pay).
+function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Statement; donors: Donor[] } {
+  const h = rows.findIndex((r) => r.some((c) => str(c) === "Listing") && r.some((c) => str(c) === "Amount"));
+  if (h < 0) throw new Error("This doesn't look like an AIMS payroll file (no Listing / Amount columns).");
+  const col = (name: string) => rows[h].findIndex((c) => str(c).toLowerCase() === name.toLowerCase());
+  const C = { listing: col("Listing"), created: col("Created On"), received: col("Received On"), amount: col("Amount"), batch: col("Batch ID"), fund: col("Fund Name"), first: col("First Name"), last: col("Last Name"), email: col("Email"), phone: col("Mobile Number"), a1: col("Address 1"), a2: col("Address 2"), city: col("City"), state: col("State"), zip: col("Zip"), memo: col("Memo") };
+  const get = (r: Cell[], i: number) => (i >= 0 ? r[i] ?? null : null);
+  const body: Cell[][] = [];
+  for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!str(get(r, C.listing)) || !(Number(get(r, C.amount)) > 0)) break; body.push(r); }
+  const funds = new Map<string, number>(); for (const r of body) funds.set(str(get(r, C.fund)), (funds.get(str(get(r, C.fund))) ?? 0) + 1);
+  const mainFund = [...funds.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  const byName = new Map(partners.map((p) => [pname(p).toLowerCase(), p.id]));
+  const donors = body.map((r) => {
+    const first = str(get(r, C.first)), last = str(get(r, C.last)), date = iso(get(r, C.received)) || iso(get(r, C.created));
+    const amount_cents = cents(get(r, C.amount)), fund = str(get(r, C.fund));
+    const csz = [str(get(r, C.city)), [str(get(r, C.state)), str(get(r, C.zip))].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+    return {
+      key: `aims:${str(get(r, C.batch))}:${date}:${amount_cents}:${first} ${last}`.toLowerCase(), date, amount_cents, first, last,
+      email: str(get(r, C.email)), phone: str(get(r, C.phone)),
+      address: [str(get(r, C.a1)), str(get(r, C.a2)), csz].filter(Boolean).join("\n"),
+      memo: [fund && fund !== mainFund ? `Through ${fund}` : "", str(get(r, C.memo))].filter(Boolean).join(" · "),
+      pick: byName.get(`${first} ${last}`.trim().toLowerCase()) ?? "new",
+    };
+  });
+  // Totals: each label sits just right of its number.
+  const found = new Map<string, number>();
+  for (const r of rows.slice(h + 1 + body.length)) r.forEach((c, i) => { const l = str(c); if (l && typeof c === "string" && i > 0 && typeof r[i - 1] === "number" && !found.has(l)) found.set(l, r[i - 1] as number); });
+  const pick = (re: RegExp) => { for (const [l, v] of found) if (re.test(l)) return v; return null; };
+  const m = fileName.match(/(\d{1,2})-(\d{1,2})-(\d{2,4})/);
+  const pay_date = m ? `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : new Date().toLocaleDateString("en-CA");
+  const c = (v: number | null) => (v == null ? null : cents(v));
+  return {
+    donors,
+    st: {
+      pay_date, gross_cents: c(pick(/^gross donations/i)) ?? donors.reduce((s, d) => s + d.amount_cents, 0), fee_cents: c(pick(/^a&d/i)) ?? 0,
+      to_reserves_cents: c(pick(/^to partnership reserves/i)) ?? 0, from_reserves_cents: c(pick(/^from partnership reserves/i)) ?? 0,
+      from_aims_cents: c(pick(/^from aims/i)) ?? 0, net_pay_cents: c(pick(/^net pay/i)) ?? 0,
+      reserve_start_cents: c(pick(/^balance from/i)), reserve_balance_cents: c(pick(/^new balance/i)),
+    },
+  };
+}
+
+// Bring in an AIMS payroll file (twice a month): gifts go to each partner, the totals are kept, and the AIMS account balance updates.
+export default function ImportAims() {
+  const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
+  const [st, setSt] = useState<Statement | null>(null);
+  const [donors, setDonors] = useState<Donor[]>([]);
+  const [busy, setBusy] = useState(false);
+  const P = partners.data ?? [];
+
+  async function read(file: File) {
+    try {
+      const { readSheet } = await import("read-excel-file/browser");
+      const rows = (await readSheet(file)) as Cell[][];
+      const r = parse(rows, file.name, P);
+      setSt(r.st); setDonors(r.donors);
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn't read that file"); }
+  }
+  async function save() {
+    if (!st) return;
+    setBusy(true);
+    const gifts = donors.map(({ pick, ...d }) => ({ ...d, partner_id: pick !== "new" && pick !== "none" ? pick : null, new_partner: pick === "new" }));
+    const { data, error } = await supabase().rpc("pf_import_aims", { statement: st, gifts });
+    setBusy(false);
+    if (error) return toast(error.message);
+    const r = data as { added: number; skipped: number; created: number; account_updated: boolean };
+    toast(`${r.added} gifts saved${r.skipped ? `, ${r.skipped} already in` : ""}${r.created ? `, ${r.created} new partners` : ""}${r.account_updated ? " · AIMS balance updated" : ""}`);
+    refreshAll();
+    location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
+  }
+  const line = (label: string, v: number | null, sign = "") => v ? <div className="li" style={{ display: "flex", justifyContent: "space-between" }}><span>{label}</span><b>{sign}{money(v)}</b></div> : null;
+
+  return (
+    <>
+      <div className="page-head"><div>
+        <Link href="/partners/" className="muted small">‹ Partners</Link>
+        <h1>Bring in an AIMS statement</h1>
+        <p className="muted">Pick the payroll file AIMS sends twice a month. It stays between your phone and your database.</p>
+      </div></div>
+      <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
+        <b>Choose the file (.xlsx)</b>
+        <input type="file" accept=".xlsx" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+      </label>
+
+      {st && (
+        <>
+          <div className="card row-list">
+            <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Payday</b>
+              <input className="input" type="date" value={st.pay_date} onChange={(e) => setSt({ ...st, pay_date: e.target.value })} style={{ maxWidth: 170 }} /></div>
+            {line("Donations", st.gross_cents)}
+            {line("AIMS fee", st.fee_cents, "− ")}
+            {line("Into reserves", st.to_reserves_cents)}
+            {line("Out of reserves", st.from_reserves_cents)}
+            {line("From AIMS", st.from_aims_cents)}
+            {line("Pay", st.net_pay_cents)}
+            {line("Reserves now (AIMS account)", st.reserve_balance_cents)}
+          </div>
+          <div className="card row-list">
+            <div className="li"><b>{donors.length} gifts</b><div className="sub">Check who each one is from. New names become partners.</div></div>
+            {donors.map((d, i) => (
+              <div key={d.key + i} className="li" style={{ display: "grid", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <div><div className="t">{d.first} {d.last}</div><div className="sub">{d.date ? shortDate(d.date) : ""}{d.memo ? ` · ${d.memo}` : ""}</div></div>
+                  <b>{money(d.amount_cents)}</b>
+                </div>
+                <select className="input" value={d.pick} onChange={(e) => setDonors(donors.map((x, j) => (j === i ? { ...x, pick: e.target.value } : x)))}>
+                  <option value="new">➕ Add as a new partner</option>
+                  <option value="none">Don&apos;t link to a partner</option>
+                  {P.map((p) => <option key={p.id} value={p.id}>{pname(p)}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+          <div className="btn-row"><button className="btn pri" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save statement"}</button><button className="btn ghost" onClick={() => { setSt(null); setDonors([]); }}>Cancel</button></div>
+        </>
+      )}
+    </>
+  );
+}

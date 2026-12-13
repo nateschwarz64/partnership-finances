@@ -1,5 +1,6 @@
 export type Freq = "monthly" | "quarterly" | "semiannual" | "yearly";
-export type Bill = { id: string; name: string; payee_key: string | null; amount_cents: number; frequency: Freq; month_due: number | null; day_due: number | null; fund_id: string | null; category_id: string | null; autopay: boolean };
+export type Bill = { id: string; name: string; payee_key: string | null; amount_cents: number; frequency: Freq; month_due: number | null; day_due: number | null; fund_id: string | null; category_id: string | null; autopay: boolean; parts?: BillPart[] };
+export type BillPart = { label: string; amount_cents: number };
 export type BillLine = { payee_key: string; amount_cents: number; tx_date: string };
 export type Due = { bill: Bill; day: number; date: string; paid: BillLine | null; state: "paid" | "late" | "soon" | "later" };
 
