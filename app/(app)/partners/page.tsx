@@ -84,7 +84,9 @@ export default function Partners() {
         prays: members.some((m) => m.prays), signal: members.some((m) => m.in_signal), email: members.some((m) => m.in_email_list),
       });
     }
-    return [...out.values()];
+    // A to Z by the name shown ("The Smiths" sorts under S).
+    const sortKey = (n: string) => n.replace(/^the\s+/i, "").toLowerCase();
+    return [...out.values()].sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)));
   })();
   async function setGoal() {
     const v = window.prompt("Monthly support goal ($)", String(goalCents / 100));
