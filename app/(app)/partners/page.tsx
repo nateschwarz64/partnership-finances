@@ -24,7 +24,7 @@ export default function Partners() {
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
   const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
-  const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(1));
+  const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
@@ -52,7 +52,14 @@ export default function Partners() {
   // AIMS's own monthly money is added to the pay after the fee, so partners only need to cover the rest.
   const aimsMonthly = pl.filter((p) => activePledge(p) && !notAims(p.partner_id)).reduce((t, p) => t + p.amount_cents, 0);
   const needed = Math.max(0, Math.round((budgetNeed / (1 - tax / 100) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
-  const pct = goalCents ? Math.round((pledged / goalCents) * 100) : 0;
+  // Aim for what the budget needs; fall back to the saved goal when there's no budget this month.
+  const target = budgetNeed > 0 ? needed : goalCents;
+  const pct = target ? Math.round((pledged / target) * 100) : 0;
+  // What's really coming in: the last two AIMS paychecks (one month), after taxes.
+  const recentPay = (stmts.data ?? []).slice(0, 2);
+  const payNow = recentPay.length ? Math.round((recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length)) * (1 - tax / 100)) : null;
+  const promisedPay = Math.round((pledged * (1 - fee / 100) + aimsMonthly) * (1 - tax / 100));
+  const fits = payNow != null && payNow >= budgetNeed;
   const m = monthKey();
   const thisMonth = G.filter((g) => g.gift_date >= m && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
   const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
@@ -105,11 +112,6 @@ export default function Partners() {
     if (error) return toast(error.message);
     goal.reload();
   }
-  async function useNeeded() {
-    const { error } = await supabase().from("pf_settings").update({ support_goal_cents: needed }).eq("id", 1);
-    if (error) return toast(error.message);
-    toast(`Goal is now ${money(needed, true)} a month`); goal.reload();
-  }
   async function setPct(col: "support_tax_pct" | "support_fee_pct", label: string, now: number) {
     const v = window.prompt(label, String(now));
     if (v === null) return;
@@ -155,22 +157,46 @@ export default function Partners() {
       <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
         <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
 
-      <div className="card" style={{ padding: 18, display: "grid", gap: 8, background: "linear-gradient(135deg,#0F7C6E,#18A08C)", color: "#fff" }}>
-        <div style={{ fontSize: 13, opacity: 0.9 }}>Monthly support pledged</div>
-        <div style={{ fontSize: 30, fontWeight: 800 }}>{money(pledged, true)} <span style={{ fontSize: 16, opacity: 0.9 }}>of {money(goalCents, true)} · {pct}%</span></div>
-        <div style={{ height: 10, background: "rgba(255,255,255,.25)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "#fff", borderRadius: 6 }} /></div>
-        <div style={{ fontSize: 14, opacity: 0.92 }}>{monthlyIds.size} monthly partners{goalCents > pledged ? ` · ${money(goalCents - pledged, true)} a month to go` : " · goal reached 🎉"} · {money(thisMonth, true)} received this month</div>
-        {showGoal && budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
-          This month&apos;s budget is {money(budgetNeed, true)}{tax ? ` + ${tax}% taxes` : ""}{aimsMonthly ? ` − ${money(aimsMonthly, true)} from AIMS` : ""}{fee ? ` + ${fee}% AIMS fee` : ""}{tax || fee || aimsMonthly ? ` = ${money(needed, true)} from partners` : ""}.{" "}
-          {Math.abs(needed - goalCents) >= 500 ? (needed > goalCents ? `That's ${money(needed - goalCents, true)} more than the goal.` : `That's ${money(goalCents - needed, true)} under the goal.`) : "The goal covers it."}
-        </div>}
-        {!showGoal && <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline", justifySelf: "start" }} onClick={() => setShowGoal(true)}>Goal &amp; budget math</button>}
-        {showGoal && <div className="btn-row" style={{ flexWrap: "wrap" }}>
-          {budgetNeed > 0 && Math.abs(needed - goalCents) >= 500 && <button className="btn sm" onClick={useNeeded}>Use {money(needed, true)} as the goal</button>}
-          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setGoal}>Change the goal</button>
-          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_tax_pct", "Payroll taxes taken from your pay (%)", tax)}>Taxes: {tax}%</button>
-          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
-        </div>}
+      <div className="card row-list">
+        <div className="li"><b>Your monthly money</b></div>
+        <div className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+          <span style={{ fontSize: 24 }}>💵</span>
+          <div className="grow"><div className="sub">Coming in now</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{payNow != null ? `${money(payNow, true)} a month` : "Bring in an AIMS statement"}</div>
+            <div className="sub">{payNow != null ? `Your last ${recentPay.length} AIMS paycheck${recentPay.length > 1 ? "s" : ""}${tax ? `, less ${tax}% taxes` : ""}. ` : ""}If every promise comes in: {money(promisedPay, true)}.</div></div>
+        </div>
+        <Link href="/budget/" className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+          <span style={{ fontSize: 24 }}>🧾</span>
+          <div className="grow"><div className="sub">Your budget</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{money(budgetNeed, true)} a month</div>
+            <div className="sub">All of this month&apos;s funds added up</div></div>
+          <span className="muted">›</span>
+        </Link>
+        {payNow != null && budgetNeed > 0 && (
+          <div className="li" style={{ background: fits ? "var(--grn-s)" : "var(--amb-s)", fontWeight: 700, color: fits ? "var(--grn)" : "var(--amb)" }}>
+            {fits ? `✓ Your budget fits what's coming in${payNow - budgetNeed >= 100 ? `, with ${money(payNow - budgetNeed, true)} to spare` : ""}.` : `⚠ Your budget is ${money(budgetNeed - payNow, true)} a month more than what's coming in.`}
+          </div>
+        )}
+        <div className="li" style={{ display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <span style={{ fontSize: 24 }}>🎯</span>
+            <div className="grow"><div className="sub">To raise</div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{target > pledged ? `${money(target - pledged, true)} more a month` : "Covered 🎉"}</div>
+              <div className="sub">Partners promise {money(pledged, true)} of the {money(target, true)} a month your budget needs · {monthlyIds.size} monthly partners</div></div>
+          </div>
+          <div style={{ height: 10, background: "var(--gry-s)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
+          {showGoal ? (
+            <div className="small muted" style={{ display: "grid", gap: 6 }}>
+              <div>How {money(target, true)} is worked out: budget {money(budgetNeed, true)}{tax ? `, plus ${tax}% taxes` : ""}{aimsMonthly ? `, minus ${money(aimsMonthly, true)} AIMS gives you` : ""}{fee ? `, plus the ${fee}% AIMS fee on donations` : ""}.{budgetNeed ? "" : " (No budget set this month, so your saved goal is used.)"}</div>
+              <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Payroll taxes taken from your pay (%)", tax)}>Taxes: {tax}%</button>
+                <button className="btn ghost sm" onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
+                {!budgetNeed && <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>}
+              </div>
+            </div>
+          ) : <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setShowGoal(true)}>How is this worked out?</button>}
+          <div className="sub">{money(thisMonth, true)} from partners so far this month</div>
+        </div>
       </div>
 
       {partners.data && tasks.data && gifts.data && (
