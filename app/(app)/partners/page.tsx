@@ -7,8 +7,11 @@ import { money, monthKey } from "@/lib/format";
 import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 
-type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet";
+type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
+const LIST_FILTERS: [Filter, string][] = [["signal", "Signal"], ["email", "Email"], ["both", "Both lists"], ["neither", "Neither list"]];
+
+const LIST_CHIP = { fontSize: 11, padding: "1px 7px", borderRadius: 10, background: "rgba(24,160,140,.14)", color: "inherit", fontWeight: 600 } as const;
 
 // Partners at a glance: support against the goal, who to thank, what to follow up on, and everyone.
 export default function Partners() {
@@ -45,6 +48,10 @@ export default function Partners() {
     if (filter === "monthly" && !monthlyIds.has(p.id)) return false;
     if (filter === "occasional" && (monthlyIds.has(p.id) || !lastGift.has(p.id))) return false;
     if (filter === "prays" && !p.prays) return false;
+    if (filter === "signal" && !p.in_signal) return false;
+    if (filter === "email" && !p.in_email_list) return false;
+    if (filter === "both" && !(p.in_signal && p.in_email_list)) return false;
+    if (filter === "neither" && (p.in_signal || p.in_email_list)) return false;
     if (filter === "quiet" && p.last_contact_on && p.last_contact_on >= ninety) return false;
     const s = q.trim().toLowerCase();
     return !s || `${pname(p)} ${p.email ?? ""} ${p.phone ?? ""} ${p.tags.join(" ")}`.toLowerCase().includes(s);
@@ -134,13 +141,20 @@ export default function Partners() {
 
       <input className="input" type="search" placeholder="🔍 Find a partner" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
       <div className="btn-row" style={{ flexWrap: "wrap" }}>{FILTERS.map(([k, l]) => <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
+      <div className="btn-row" style={{ flexWrap: "wrap", alignItems: "center" }}><span className="muted small">Update lists:</span>{LIST_FILTERS.map(([k, l]) => {
+        const all = partners.data ?? [];
+        const n = all.filter((p) => k === "signal" ? p.in_signal : k === "email" ? p.in_email_list : k === "both" ? p.in_signal && p.in_email_list : !p.in_signal && !p.in_email_list).length;
+        return <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}>{l} ({n})</button>;
+      })}</div>
       <div className="card row-list">
         {list.map((p) => {
           const pledge = pl.filter((x) => x.partner_id === p.id && activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
           return (
             <Link key={p.id} href={`/partners/p/?id=${p.id}`} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="t">{pname(p)}{p.prays ? " 🙏" : ""}</div>
+                <div className="t" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{pname(p)}{p.prays ? " 🙏" : ""}
+                  {p.in_signal && <span className="chip" style={LIST_CHIP}>Signal</span>}
+                  {p.in_email_list && <span className="chip" style={LIST_CHIP}>Email</span>}</div>
                 <div className="sub">{pledge ? `${money(pledge, true)}/mo` : lastGift.get(p.id) ? `Last gift ${lastGift.get(p.id)}` : "No gifts yet"}{p.last_contact_on ? ` · in touch ${p.last_contact_on}` : ""}</div>
               </div>
               <span className="muted">›</span>
