@@ -6,7 +6,7 @@ import { toast, useQuery } from "@/lib/data";
 import { money, monthKey, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
-import { expectedPaydays, matchPaydays } from "@/lib/statements";
+import { matchPeriods } from "@/lib/statements";
 
 type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
@@ -25,8 +25,8 @@ export default function Partners() {
   const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(6));
-  const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear() - 1}-12-20`));
-  const missingCount = matchPaydays(expectedPaydays(new Date().getFullYear(), new Date().toLocaleDateString("en-CA")), yearStmts.data ?? []).filter((r) => !r.stmt).length;
+  const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
+  const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
   // Make any follow-ups the rules call for (a week ahead), then show them.
   useEffect(() => { supabase().rpc("pf_run_task_rules").then(({ data }: { data: number | null }) => { if (data) tasks.reload(); }); // eslint-disable-next-line react-hooks/exhaustive-deps

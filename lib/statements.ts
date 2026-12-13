@@ -1,17 +1,26 @@
-// Paydays are the 1st and 15th. A statement counts for a payday if it's dated a few days either side (early pay on weekends).
-export function expectedPaydays(year: number, upTo: string) {
-  const out: string[] = [];
-  for (let m = 1; m <= 12; m++) for (const d of [1, 15]) {
-    const iso = `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    if (iso <= upTo) out.push(iso);
+// Each statement covers half a month of donations and is paid out later:
+// donations from the 1st to the 15th are paid at the end of that month (e.g. Jan 1-15 → Jan 30),
+// donations from the 16th to month end are paid on the 15th of the next month (Jan 16-31 → Feb 13).
+// Paydays move earlier when they land on a weekend, so a statement matches a few days before to a day after.
+export type Period = { payday: string; label: string };
+const iso = (d: Date) => d.toLocaleDateString("en-CA");
+export function expectedPeriods(year: number, upTo: string): Period[] {
+  const out: Period[] = [];
+  const mname = (m: number) => new Date(year, m, 1).toLocaleDateString("en-US", { month: "short" });
+  for (let m = 0; m < 12; m++) {
+    const last = new Date(year, m + 1, 0).getDate();
+    out.push({ payday: iso(new Date(year, m, last)), label: `${mname(m)} 1–15` });
+    out.push({ payday: iso(new Date(year, m + 1, 15)), label: `${mname(m)} 16–${last}` });
   }
-  return out;
+  return out.filter((p) => p.payday <= upTo);
 }
 const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
-export function matchPaydays<S extends { pay_date: string }>(paydays: string[], stmts: S[]): { payday: string; stmt: S | null }[] {
-  return paydays.map((p) => ({ payday: p, stmt: stmts.find((s) => days(s.pay_date, p) >= -6 && days(s.pay_date, p) <= 3) ?? null }));
+// Periods paid by today, plus any whose statement is already here (an early one).
+export function matchPeriods<S extends { pay_date: string }>(year: number, today: string, stmts: S[]): (Period & { stmt: S | null })[] {
+  return expectedPeriods(year, `${year + 1}-01-31`)
+    .map((p) => ({ ...p, stmt: stmts.find((s) => days(s.pay_date, p.payday) >= -5 && days(s.pay_date, p.payday) <= 1) ?? null }))
+    .filter((p) => p.payday <= today || p.stmt);
 }
-
 
 type Pl = { partner_id: string; amount_cents: number; start_date: string | null; end_date: string | null };
 type Gf = { partner_id: string | null; gift_date: string; amount_cents: number };
