@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
@@ -13,8 +14,17 @@ const NONE = "00000000-0000-0000-0000-000000000000";
 const NOTE_ICON: Record<string, string> = { note: "📝", text: "💬", call: "📞", meeting: "☕", email: "✉️", prayer: "🙏" };
 
 // One partner: get in touch, see their giving, keep notes and follow-ups.
+// The id comes from the address (?id=); the page restarts when it changes (tapping someone else in the household).
 export default function PartnerPage() {
-  const [id] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("id") : null) || NONE);
+  return <Suspense fallback={<p className="muted">Loading…</p>}><FromAddress /></Suspense>;
+}
+function FromAddress() {
+  const qs = useSearchParams();
+  const id = qs.get("id") || NONE;
+  return <PartnerView key={id} id={id} startTab={qs.get("tab") === "admin" ? "admin" : "rel"} />;
+}
+
+function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }) {
   const p = useQuery<Partner[]>(`partner:${id}`, (sb) => sb.from("pf_partners").select("*").eq("id", id));
   const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   // In a household, the page is about everyone in it: giving, notes and follow-ups together.
@@ -30,7 +40,7 @@ export default function PartnerPage() {
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
   const [search, setSearch] = useState<null | "member" | "merge">(null);
-  const [tab, setTab] = useState<"rel" | "admin">(() => (typeof window !== "undefined" && new URLSearchParams(location.search).get("tab") === "admin" ? "admin" : "rel"));
+  const [tab, setTab] = useState<"rel" | "admin">(startTab);
   const [addingTask, setAddingTask] = useState(false);
   const [noteKind, setNoteKind] = useState("note");
   const [noteText, setNoteText] = useState("");
