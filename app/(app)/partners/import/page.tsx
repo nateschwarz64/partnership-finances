@@ -162,17 +162,22 @@ export default function ImportAims() {
             ))}
           </div>
           <div className="card row-list">
-            <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. You only do this once per name, for every statement.</div></div>
+            <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. You only do this once per name, for every statement.</div>
+              <div className="small" style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
+                <span style={{ color: "var(--grn)" }}>✓ {names.filter((n) => { const v = picks[n.key]; return v && v !== "new" && v !== "none"; }).length} matched</span>
+                <span style={{ color: "var(--amb)" }}>➕ {names.filter((n) => !picks[n.key] || picks[n.key] === "new").length} new</span>
+                <span className="muted">– {names.filter((n) => picks[n.key] === "none").length} not linked</span>
+              </div></div>
             {names.map((n) => {
               const v = picks[n.key];
               const matched = v && v !== "new" && v !== "none" ? P.find((p) => p.id === v) : undefined;
               return (
-                <div key={n.key} className="li" style={{ display: "grid", gap: 6 }}>
+                <div key={n.key} className="li" style={{ display: "grid", gap: 6, borderLeft: `4px solid ${matched ? "var(--grn)" : v === "none" ? "var(--muted)" : "var(--amb)"}`, background: matched ? "var(--grn-s)" : v === "none" ? "var(--gry-s)" : "var(--amb-s)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <div className="t">{n.label}</div><span className="muted small">{n.count} gift{n.count > 1 ? "s" : ""} · {money(n.total)}</span>
                   </div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <span className="small">{matched ? <>Goes to <b>{pname(matched)}</b></> : v === "none" ? "Not linked to anyone" : "Will be added as a new partner"}</span>
+                    <span className="small" style={{ color: matched ? "var(--grn)" : v === "none" ? "var(--muted)" : "var(--amb)", fontWeight: 600 }}>{matched ? <>✓ Goes to {pname(matched)}</> : v === "none" ? "– Not linked to anyone" : "➕ No match: will be a new partner"}</span>
                     <button className="btn sm" onClick={() => setPicking(n.key)}>{matched ? "Match to someone else" : "Match to a contact"}</button>
                   </div>
                 </div>
