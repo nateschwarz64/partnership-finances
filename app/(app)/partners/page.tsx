@@ -139,6 +139,7 @@ export default function Partners() {
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>AIMS statements</b>
           <div className="btn-row"><Link href="/partners/statements/" className="btn ghost sm">All {new Date().getFullYear()}</Link><Link href="/partners/import/" className="btn ghost sm">Bring in</Link></div></div>
+        <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
         {missingCount > 0 && <Link href="/partners/statements/" className="li" style={{ color: "var(--amb)" }}>{missingCount} statement{missingCount > 1 ? "s" : ""} missing this year ›</Link>}
         {(stmts.data ?? []).map((t) => (
           <div key={t.id} className="li">

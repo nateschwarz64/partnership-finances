@@ -27,6 +27,7 @@ export default function Statements() {
       </div>
         <div className="btn-row"><button className="btn ghost sm" onClick={() => setYear(year - 1)}>‹ {year - 1}</button>{year < thisYear && <button className="btn ghost sm" onClick={() => setYear(year + 1)}>{year + 1} ›</button>}</div>
       </div>
+      <Link href="/partners/missing/" className="small">Which monthly partners missed a gift? ›</Link>
       {missing.length > 0 && <Link href="/partners/import/" className="btn pri" style={{ justifySelf: "start" }}>Bring in the missing ones</Link>}
       {got > 0 && <div className="card" style={{ padding: 12 }}><span className="muted small">So far in {year}</span><br />
         <b>{money(sum("gross_cents"), true)}</b> donations · {money(sum("fee_cents"), true)} AIMS fee · {money(sum("from_aims_cents"), true)} from AIMS · <b>{money(sum("net_pay_cents"), true)}</b> pay</div>}
