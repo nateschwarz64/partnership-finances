@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
-import { money, monthKey } from "@/lib/format";
+import { money, monthKey, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 
@@ -13,14 +13,17 @@ const LIST_FILTERS: [Filter, string][] = [["signal", "Signal"], ["email", "Email
 
 const LIST_CHIP = { fontSize: 11, padding: "1px 7px", borderRadius: 10, background: "rgba(24,160,140,.14)", color: "inherit", fontWeight: 600 } as const;
 
+type Stmt = { id: string; pay_date: string; gross_cents: number; fee_cents: number; to_reserves_cents: number; from_reserves_cents: number; from_aims_cents: number; net_pay_cents: number; reserve_balance_cents: number | null };
+
 // Partners at a glance: support against the goal, who to thank, what to follow up on, and everyone.
 export default function Partners() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
   const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
-  const goal = useQuery<{ support_goal_cents: number; support_extra_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_extra_pct").eq("id", 1).single());
+  const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
+  const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(6));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
@@ -30,10 +33,10 @@ export default function Partners() {
   const pl = pledges.data ?? [], G = gifts.data ?? [];
   const pledged = pl.filter((p) => activePledge(p)).reduce((s, p) => s + p.amount_cents, 0);
   const goalCents = goal.data?.support_goal_cents ?? 0;
-  // What the budget needs: this month's fund budgets, grossed up for taxes and fees taken before pay.
+  // What the budget needs: this month's fund budgets, plus payroll taxes on the pay, plus the AIMS fee on donations.
   const budgetNeed = (budgets.data ?? []).reduce((s, b) => s + (b.budget_cents ?? 0), 0);
-  const extra = Number(goal.data?.support_extra_pct ?? 0);
-  const needed = Math.round(budgetNeed / (1 - extra / 100) / 500) * 500;
+  const tax = Number(goal.data?.support_tax_pct ?? 0), fee = Number(goal.data?.support_fee_pct ?? 10);
+  const needed = Math.round(budgetNeed / (1 - tax / 100) / (1 - fee / 100) / 500) * 500;
   const pct = goalCents ? Math.round((pledged / goalCents) * 100) : 0;
   const m = monthKey();
   const thisMonth = G.filter((g) => g.gift_date >= m).reduce((s, g) => s + g.amount_cents, 0);
@@ -71,12 +74,12 @@ export default function Partners() {
     if (error) return toast(error.message);
     toast(`Goal is now ${money(needed, true)} a month`); goal.reload();
   }
-  async function setExtra() {
-    const v = window.prompt("Extra on top of the budget for taxes and fees (%). For example 25 if about a quarter of support goes to taxes, admin fees and benefits.", String(extra));
+  async function setPct(col: "support_tax_pct" | "support_fee_pct", label: string, now: number) {
+    const v = window.prompt(label, String(now));
     if (v === null) return;
     const n = parseFloat(v);
     if (!(n >= 0 && n < 100)) return toast("Use a number from 0 to 99");
-    const { error } = await supabase().from("pf_settings").update({ support_extra_pct: n }).eq("id", 1);
+    const { error } = await supabase().from("pf_settings").update({ [col]: n }).eq("id", 1);
     if (error) return toast(error.message);
     goal.reload();
   }
@@ -100,13 +103,14 @@ export default function Partners() {
         <div style={{ height: 10, background: "rgba(255,255,255,.25)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "#fff", borderRadius: 6 }} /></div>
         <div style={{ fontSize: 14, opacity: 0.92 }}>{monthlyIds.size} monthly partners{goalCents > pledged ? ` · ${money(goalCents - pledged, true)} a month to go` : " · goal reached 🎉"} · {money(thisMonth, true)} received this month</div>
         {budgetNeed > 0 && <div style={{ fontSize: 14, opacity: 0.95, borderTop: "1px solid rgba(255,255,255,.3)", paddingTop: 8 }}>
-          This month&apos;s budget is {money(budgetNeed, true)}{extra ? `; with ${extra}% for taxes and fees that's ${money(needed, true)}` : ""}.{" "}
+          This month&apos;s budget is {money(budgetNeed, true)}{tax ? ` + ${tax}% taxes` : ""}{fee ? ` + ${fee}% AIMS fee` : ""}{tax || fee ? ` = ${money(needed, true)} in donations` : ""}.{" "}
           {Math.abs(needed - goalCents) >= 500 ? (needed > goalCents ? `That's ${money(needed - goalCents, true)} more than the goal.` : `That's ${money(goalCents - needed, true)} under the goal.`) : "The goal covers it."}
         </div>}
         <div className="btn-row" style={{ flexWrap: "wrap" }}>
           {budgetNeed > 0 && Math.abs(needed - goalCents) >= 500 && <button className="btn sm" onClick={useNeeded}>Use {money(needed, true)} as the goal</button>}
           <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setGoal}>Change the goal</button>
-          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={setExtra}>Taxes and fees: {extra}%</button>
+          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_tax_pct", "Payroll taxes taken from your pay (%)", tax)}>Taxes: {tax}%</button>
+          <button className="linklike" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }} onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
           <Link href="/partners/year-end/" style={{ color: "#fff", fontSize: 13, textDecoration: "underline" }}>Year-end thank-yous</Link>
         </div>
       </div>
@@ -123,6 +127,18 @@ export default function Partners() {
           <div className="btn-row"><button className="btn pri">Add</button><button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
         </form>
       )}
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>AIMS statements</b>
+          <Link href="/partners/import/" className="btn ghost sm">Bring in a statement</Link></div>
+        {(stmts.data ?? []).map((t) => (
+          <div key={t.id} className="li">
+            <div className="t">{shortDate(t.pay_date)} payday · {money(t.net_pay_cents)} pay</div>
+            <div className="sub">{money(t.gross_cents)} donations − {money(t.fee_cents)} AIMS fee{t.to_reserves_cents ? ` · ${money(t.to_reserves_cents)} into reserves` : ""}{t.from_reserves_cents ? ` · ${money(t.from_reserves_cents)} out of reserves` : ""}{t.from_aims_cents ? ` · ${money(t.from_aims_cents)} from AIMS` : ""}{t.reserve_balance_cents != null ? ` · reserves ${money(t.reserve_balance_cents, true)}` : ""}</div>
+          </div>
+        ))}
+        {stmts.data && !stmts.data.length && <div className="li muted small">Bring in the payroll file AIMS sends twice a month: gifts land on each partner and the AIMS account balance updates.</div>}
+      </div>
 
       {toThank.length > 0 && (
         <div className="card row-list">
