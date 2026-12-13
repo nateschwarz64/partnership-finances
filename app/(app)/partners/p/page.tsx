@@ -6,6 +6,7 @@ import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
+import { PartnerSearch } from "@/components/PartnerSearch";
 
 type FundGift = { id: string; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
 const NONE = "00000000-0000-0000-0000-000000000000";
@@ -23,6 +24,7 @@ export default function PartnerPage() {
   const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
+  const [search, setSearch] = useState<null | "member" | "merge">(null);
   const [tab, setTab] = useState<"rel" | "admin">(() => (typeof window !== "undefined" && new URLSearchParams(location.search).get("tab") === "admin" ? "admin" : "rel"));
   const [addingTask, setAddingTask] = useState(false);
   const [noteKind, setNoteKind] = useState("note");
@@ -179,9 +181,8 @@ export default function PartnerPage() {
           <label className="field"><span>Words on a bank deposit that mean they gave (optional)</span><input className="input" name="bank_match" defaultValue={P.bank_match ?? ""} /></label>
           <div className="btn-row"><button className="btn pri">Save</button><button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>
             <span className="grow" /><button type="button" className="btn ghost sm" onClick={archive}>Hide partner</button></div>
-          <label className="field"><span>Same person listed twice? Merge the other one into {pname(P)}</span>
-            <select className="input" value="" onChange={(e) => e.target.value && mergeIn(e.target.value)}>
-              <option value="">Pick the duplicate…</option>{(all.data ?? []).filter((x) => x.id !== P.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}{x.email ? ` · ${x.email}` : ""}</option>)}</select></label>
+          <div className="field"><span>Same person listed twice? Merge the other one into {pname(P)}</span>
+            <button type="button" className="btn sm" style={{ justifySelf: "start" }} onClick={() => setSearch("merge")}>Pick the duplicate…</button></div>
         </form>
       )}
 
@@ -306,8 +307,7 @@ export default function PartnerPage() {
           <>
             {members.map((m) => <Link key={m.id} href={`/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</Link>)}
             <div className="li" style={{ display: "flex", gap: 8 }}>
-              <select className="input" value="" onChange={(e) => e.target.value && addMember(e.target.value)}>
-                <option value="">Add someone to this household…</option>{(all.data ?? []).filter((x) => x.household_id !== hh.id).map((x) => <option key={x.id} value={x.id}>{pname(x)}</option>)}</select>
+              <button className="btn sm grow" onClick={() => setSearch("member")}>Add someone to this household…</button>
               <button className="btn ghost sm" onClick={() => patch({ household_id: null })}>Leave</button>
             </div>
           </>
@@ -320,6 +320,11 @@ export default function PartnerPage() {
         )}
       </div>
       </>)}
+      {search && (
+        <PartnerSearch extras={[]} title={search === "member" ? `Add to ${hh?.name ?? "household"}` : `Which listing is a duplicate of ${pname(P)}?`}
+          partners={(all.data ?? []).filter((x) => x.id !== P.id && (search === "merge" || x.household_id !== P.household_id))}
+          onPick={(v) => { setSearch(null); if (v) { if (search === "member") addMember(v); else mergeIn(v); } }} />
+      )}
     </>
   );
 }

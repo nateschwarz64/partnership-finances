@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { pname, type Partner } from "@/lib/partners";
+import { PartnerSearch } from "@/components/PartnerSearch";
 import { isoDate, num, parseCsv } from "@/lib/bank";
 
 type Cell = string | number | boolean | Date | null;
@@ -171,7 +172,7 @@ export default function ImportAims() {
             ))}
           </div>
           {current && (
-            <PartnerSearch partners={P} start={current.last || current.first} title={current.label}
+            <PartnerSearch partners={P} start={current.last || current.first} title={`Who is ${current.label}?`}
               onPick={(v) => { if (v) setPicks({ ...picks, [current.key]: v }); setPicking(null); }} />
           )}
           <div className="btn-row"><button className="btn pri" disabled={!!busy} onClick={save}>{busy ?? `Save ${files.length} statement${files.length > 1 ? "s" : ""}`}</button>
@@ -182,25 +183,3 @@ export default function ImportAims() {
   );
 }
 
-// Find a partner by typing; A to Z by first name. Also "add as new" or "don't link".
-function PartnerSearch({ partners, start, title, onPick }: { partners: Partner[]; start: string; title: string; onPick: (v: string | null) => void }) {
-  const [q, setQ] = useState(start);
-  const sorted = useMemo(() => [...partners].sort((a, b) => pname(a).localeCompare(pname(b))), [partners]);
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = sorted.filter((p) => { const n = `${pname(p)} ${(p.aliases ?? []).join(" ")} ${p.email ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); });
-  return (
-    <div className="scrim center" onClick={() => onPick(null)}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <header><h2>Who is {title}?</h2><button className="btn ghost sm" onClick={() => onPick(null)}>Close</button></header>
-        <div className="body">
-          <input className="input" style={{ fontSize: 16 }} type="search" placeholder="Type a name" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-          <div className="row-list" style={{ maxHeight: 340, overflowY: "auto" }}>
-            {hits.map((p) => <button key={p.id} className="li linklike" style={{ width: "100%", textAlign: "left" }} onClick={() => onPick(p.id)}><div className="t">{pname(p)}</div>{(p.aliases?.length || p.email) && <div className="sub">{[(p.aliases ?? []).length ? `also ${p.aliases.join(", ")}` : "", p.email ?? ""].filter(Boolean).join(" · ")}</div>}</button>)}
-            {!hits.length && <div className="small muted">No partner matches “{q}”.</div>}
-          </div>
-          <div className="btn-row"><button className="btn" onClick={() => onPick("new")}>➕ Add as a new partner</button><button className="btn ghost" onClick={() => onPick("none")}>Don&apos;t link</button></div>
-        </div>
-      </div>
-    </div>
-  );
-}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { EVERY, PEOPLE, TASK_ICON, TASK_LABEL, WHO_LABEL, pname, type Partner, type Rule, type RuleWho, type TaskKind } from "@/lib/partners";
+import { PartnerSearch } from "@/components/PartnerSearch";
 
 const KINDS: TaskKind[] = ["text", "call", "meet", "email", "update", "pray", "thank", "other"];
 const blank = { kind: "text" as TaskKind, title: "", who: "monthly" as RuleWho, partner_id: "", trigger: "every" as Rule["trigger"], every_days: 30, assignee: "" };
@@ -15,6 +16,7 @@ export default function Rules() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const [f, setF] = useState(blank);
   const [adding, setAdding] = useState(false);
+  const [pick, setPick] = useState(false);
   const byId = new Map((partners.data ?? []).map((p) => [p.id, p]));
 
   async function add() {
@@ -52,8 +54,8 @@ export default function Rules() {
           <div className="btn-row" style={{ flexWrap: "wrap" }}>{KINDS.map((k) => <button key={k} className={`btn sm ${f.kind === k ? "pri" : ""}`} onClick={() => setF({ ...f, kind: k })}>{TASK_ICON[k]} {TASK_LABEL[k]}</button>)}</div>
           <label className="field"><span>Who</span><select className="input" value={f.who} onChange={(e) => setF({ ...f, who: e.target.value as RuleWho })}>
             {(Object.keys(WHO_LABEL) as RuleWho[]).map((w) => <option key={w} value={w}>{WHO_LABEL[w]}</option>)}</select></label>
-          {f.who === "one" && <label className="field"><span>Person</span><select className="input" value={f.partner_id} onChange={(e) => setF({ ...f, partner_id: e.target.value })}>
-            <option value="">Pick…</option>{(partners.data ?? []).map((p) => <option key={p.id} value={p.id}>{pname(p)}</option>)}</select></label>}
+          {f.who === "one" && <div className="field"><span>Person</span><button className="btn sm" style={{ justifySelf: "start" }} onClick={() => setPick(true)}>{f.partner_id ? pname(byId.get(f.partner_id)) : "Pick…"}</button></div>}
+          {pick && <PartnerSearch extras={[]} title="Who is this rule for?" partners={partners.data ?? []} onPick={(v) => { setPick(false); if (v) setF({ ...f, partner_id: v }); }} />}
           <label className="field"><span>When</span><select className="input" value={f.trigger === "every" ? String(f.every_days) : f.trigger} onChange={(e) => {
             const v = e.target.value; setF(v === "birthday" || v === "anniversary" ? { ...f, trigger: v } : { ...f, trigger: "every", every_days: +v });
           }}>{EVERY.map(([d, l]) => <option key={d} value={d}>{l}</option>)}<option value="birthday">On their birthday</option><option value="anniversary">On their anniversary</option></select></label>
