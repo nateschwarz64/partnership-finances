@@ -190,6 +190,12 @@ export default function PartnerPage() {
       </div>
 
       {tab === "rel" && (<>
+      <button className="card" style={{ padding: 12, display: "flex", gap: 10, alignItems: "center", textAlign: "left", width: "100%" }} onClick={() => setTab("admin")}>
+        <div className="grow">
+          <div className="t">💵 {monthly ? `${money(monthly, true)} a month` : G.length ? "Gives now and then" : "No gifts yet"}{thisYear ? ` · ${money(thisYear, true)} this year` : ""}</div>
+          <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} on ${shortDate(G[0].gift_date)}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}</div>
+        </div><span className="muted">›</span>
+      </button>
       {!editing && (P.family || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
         <div className="card" style={{ padding: 12, display: "grid", gap: 4 }}>
           {P.family && <div style={{ whiteSpace: "pre-line" }}><span className="muted small">Family</span> {P.family}</div>}
