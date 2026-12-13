@@ -108,7 +108,7 @@ export default function PartnerPage() {
   const thisYear = G.filter((g) => g.gift_date.startsWith(yr)).reduce((s, g) => s + g.amount_cents, 0);
   const lifetime = G.reduce((s, g) => s + g.amount_cents, 0);
   const monthly = (pledges.data ?? []).filter((x) => activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
-  const toggles: [keyof Partner, string][] = [["prays", "🙏 Prays for us"], ["in_signal", "Signal group"], ["in_email_list", "Email updates"]];
+  const toggles: [keyof Partner, string][] = [["prays", "🙏 Prays for us"], ["in_signal", "Signal update list"], ["in_email_list", "Email update list"]];
 
   return (
     <>
