@@ -68,6 +68,24 @@ export default function Partners() {
     return !s || `${pname(p)} ${p.email ?? ""} ${p.phone ?? ""} ${p.tags.join(" ")} ${hhName.get(p.household_id ?? "") ?? ""} ${p.church ?? ""}`.toLowerCase().includes(s);
   });
 
+  // A household shows once: its name, who's in it, and what they give together.
+  const rows = (() => {
+    const out = new Map<string, { key: string; name: string; people: string; link: string; pledge: number; lastGift: string; touch: string; prays: boolean; signal: boolean; email: boolean }>();
+    const all = partners.data ?? [];
+    for (const p of list) {
+      const key = p.household_id && hhName.get(p.household_id) ? p.household_id : p.id;
+      if (out.has(key)) continue;
+      const members = key === p.id ? [p] : all.filter((x) => x.household_id === key);
+      const pledge = pl.filter((x) => members.some((m) => m.id === x.partner_id) && activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
+      const max = (xs: (string | null | undefined)[]) => xs.filter(Boolean).sort().pop() ?? "";
+      out.set(key, {
+        key, link: p.id, name: key === p.id ? pname(p) : hhName.get(key)!, people: key === p.id ? "" : members.map((m) => m.first_name || pname(m)).join(" & "),
+        pledge, lastGift: max(members.map((m) => lastGift.get(m.id))), touch: max(members.map((m) => m.last_contact_on)),
+        prays: members.some((m) => m.prays), signal: members.some((m) => m.in_signal), email: members.some((m) => m.in_email_list),
+      });
+    }
+    return [...out.values()];
+  })();
   async function setGoal() {
     const v = window.prompt("Monthly support goal ($)", String(goalCents / 100));
     if (v === null) return;
@@ -102,7 +120,7 @@ export default function Partners() {
 
   return (
     <>
-      <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people</p></div>
+      <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
         <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
 
       <div className="card" style={{ padding: 18, display: "grid", gap: 8, background: "linear-gradient(135deg,#0F7C6E,#18A08C)", color: "#fff" }}>
@@ -173,20 +191,17 @@ export default function Partners() {
         return <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}>{l} ({n})</button>;
       })}</div>
       <div className="card row-list">
-        {list.map((p) => {
-          const pledge = pl.filter((x) => x.partner_id === p.id && activePledge(x)).reduce((s, x) => s + x.amount_cents, 0);
-          return (
-            <Link key={p.id} href={`/partners/p/?id=${p.id}`} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        {rows.map((r) => (
+            <Link key={r.key} href={`/partners/p/?id=${r.link}`} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="t" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{pname(p)}{p.prays ? " 🙏" : ""}
-                  {p.in_signal && <span className="chip" style={LIST_CHIP}>Signal</span>}
-                  {p.in_email_list && <span className="chip" style={LIST_CHIP}>Email</span>}</div>
-                <div className="sub">{p.household_id && hhName.get(p.household_id) ? `${hhName.get(p.household_id)} · ` : ""}{pledge ? `${money(pledge, true)}/mo` : lastGift.get(p.id) ? `Last gift ${lastGift.get(p.id)}` : "No gifts yet"}{p.last_contact_on ? ` · in touch ${p.last_contact_on}` : ""}</div>
+                <div className="t" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{r.name}{r.prays ? " 🙏" : ""}
+                  {r.signal && <span className="chip" style={LIST_CHIP}>Signal</span>}
+                  {r.email && <span className="chip" style={LIST_CHIP}>Email</span>}</div>
+                <div className="sub">{r.people ? `${r.people} · ` : ""}{r.pledge ? `${money(r.pledge, true)}/mo` : r.lastGift ? `Last gift ${r.lastGift}` : "No gifts yet"}{r.touch ? ` · in touch ${r.touch}` : ""}</div>
               </div>
               <span className="muted">›</span>
             </Link>
-          );
-        })}
+        ))}
         {partners.data && !list.length && <div className="li muted">No one matches.</div>}
       </div>
     </>

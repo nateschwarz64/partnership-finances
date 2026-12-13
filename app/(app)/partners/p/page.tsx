@@ -8,7 +8,7 @@ import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Househ
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 import { PartnerSearch } from "@/components/PartnerSearch";
 
-type FundGift = { id: string; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
+type FundGift = { id: string; partner_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
 const NONE = "00000000-0000-0000-0000-000000000000";
 const NOTE_ICON: Record<string, string> = { note: "📝", text: "💬", call: "📞", meeting: "☕", email: "✉️", prayer: "🙏" };
 
@@ -16,12 +16,17 @@ const NOTE_ICON: Record<string, string> = { note: "📝", text: "💬", call: "�
 export default function PartnerPage() {
   const [id] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("id") : null) || NONE);
   const p = useQuery<Partner[]>(`partner:${id}`, (sb) => sb.from("pf_partners").select("*").eq("id", id));
-  const pledges = useQuery<Pledge[]>(`pledges:${id}`, (sb) => sb.from("pf_pledges").select("*").eq("partner_id", id).order("start_date", { ascending: false }));
-  const gifts = useQuery<Gift[]>(`gifts:${id}`, (sb) => sb.from("pf_gifts").select("*").eq("partner_id", id).order("gift_date", { ascending: false }));
-  const notes = useQuery<PNote[]>(`notes:${id}`, (sb) => sb.from("pf_partner_notes").select("*").eq("partner_id", id).order("noted_on", { ascending: false }).order("created_at", { ascending: false }));
-  const tasks = useQuery<Task[]>(`tasks:${id}`, (sb) => sb.from("pf_partner_tasks").select("*").eq("partner_id", id).is("done_at", null).order("due_on", { nullsFirst: false }));
-  const baby = useQuery<FundGift[]>(`fundgifts:${id}`, (sb) => sb.from("pf_fund_gifts").select("id,giver,amount_cents,gift_date,note,thanked_at").eq("partner_id", id).order("gift_date", { ascending: false }));
   const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
+  // In a household, the page is about everyone in it: giving, notes and follow-ups together.
+  const me = (all.data ?? []).find((x) => x.id === id) ?? p.data?.[0];
+  const ids = me?.household_id ? (all.data ?? []).filter((x) => x.household_id === me.household_id).map((x) => x.id).sort() : [id];
+  if (!ids.includes(id)) ids.push(id);
+  const ik = ids.join(",");
+  const pledges = useQuery<Pledge[]>(`pledges:${ik}`, (sb) => sb.from("pf_pledges").select("*").in("partner_id", ids).order("start_date", { ascending: false }));
+  const gifts = useQuery<Gift[]>(`gifts:${ik}`, (sb) => sb.from("pf_gifts").select("*").in("partner_id", ids).order("gift_date", { ascending: false }));
+  const notes = useQuery<PNote[]>(`notes:${ik}`, (sb) => sb.from("pf_partner_notes").select("*").in("partner_id", ids).order("noted_on", { ascending: false }).order("created_at", { ascending: false }));
+  const tasks = useQuery<Task[]>(`tasks:${ik}`, (sb) => sb.from("pf_partner_tasks").select("*").in("partner_id", ids).is("done_at", null).order("due_on", { nullsFirst: false }));
+  const baby = useQuery<FundGift[]>(`fundgifts:${ik}`, (sb) => sb.from("pf_fund_gifts").select("id,partner_id,giver,amount_cents,gift_date,note,thanked_at").in("partner_id", ids).order("gift_date", { ascending: false }));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
   const [search, setSearch] = useState<null | "member" | "merge">(null);
@@ -137,6 +142,9 @@ export default function PartnerPage() {
     toast("Merged"); reloadAll(); all.reload(); refreshAll();
   }
 
+  const many = ids.length > 1;
+  const byPid = new Map((all.data ?? []).map((x) => [x.id, x]));
+  const who = (pid: string | null | undefined) => (many && pid ? ` · ${byPid.get(pid)?.first_name || pname(byPid.get(pid))}` : "");
   const prayers = (notes.data ?? []).filter((n) => n.kind === "prayer");
   const G = gifts.data ?? [];
   const yr = today().slice(0, 4);
@@ -149,7 +157,9 @@ export default function PartnerPage() {
     <>
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
-        <h1>{pname(P)}</h1>
+        <h1>{hh && many ? hh.name : pname(P)}</h1>
+        {hh && many && <div className="btn-row" style={{ flexWrap: "wrap", margin: "4px 0" }}>{ids.map((x) => byPid.get(x)).filter(Boolean).map((m) => (
+          <a key={m!.id} href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${m!.id}`} className={`btn sm ${m!.id === P.id ? "pri" : "ghost"}`}>{m!.first_name || pname(m)}</a>))}</div>}
         <p className="muted">{monthly ? `${money(monthly, true)} a month` : G.length ? "Gives now and then" : "No gifts yet"}{P.last_contact_on ? ` · in touch ${shortDate(P.last_contact_on)}` : ""}{P.preferred_contact ? ` · prefers ${P.preferred_contact.toLowerCase()}` : ""}</p>
       </div><div className="btn-row"><button className="btn ghost sm" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit"}</button></div></div>
 
@@ -201,7 +211,7 @@ export default function PartnerPage() {
       {!editing && (P.family || (P.aliases ?? []).length > 0 || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
         <div className="card" style={{ padding: 12, display: "grid", gap: 4 }}>
           {P.family && <div style={{ whiteSpace: "pre-line" }}><span className="muted small">Family</span> {P.family}</div>}
-          {members.length > 0 && <div><span className="muted small">Household</span> {members.map((m, i) => <span key={m.id}>{i ? ", " : ""}<Link href={`/partners/p/?id=${m.id}`}>{pname(m)}</Link></span>)}</div>}
+          {members.length > 0 && !many && <div><span className="muted small">Household</span> {members.map((m, i) => <span key={m.id}>{i ? ", " : ""}<Link href={`/partners/p/?id=${m.id}`}>{pname(m)}</Link></span>)}</div>}
           {(P.aliases ?? []).length > 0 && <div><span className="muted small">Also goes by</span> {P.aliases.join(", ")}</div>}
           {P.how_met && <div><span className="muted small">How we met</span> {P.how_met}</div>}
           {P.church && <div><span className="muted small">Church</span> {P.church}</div>}
@@ -213,14 +223,14 @@ export default function PartnerPage() {
       {prayers.length > 0 && (
         <div className="card row-list">
           <div className="li"><b>🙏 Praying for</b></div>
-          {prayers.slice(0, 5).map((n) => <div key={n.id} className="li" style={{ whiteSpace: "pre-line" }}><div className="sub">{shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}</div>{n.note}</div>)}
+          {prayers.slice(0, 5).map((n) => <div key={n.id} className="li" style={{ whiteSpace: "pre-line" }}><div className="sub">{shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}{who(n.partner_id)}</div>{n.note}</div>)}
         </div>
       )}
       <div className="card row-list">
         <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups</b>
           <button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div>
         {addingTask && <div className="li"><AddTask partnerId={P.id} onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
-        {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={P} onChange={reloadAll} />)}
+        {(tasks.data ?? []).map((t) => <TaskRow key={t.id} t={t} partner={many ? byPid.get(t.partner_id ?? "") ?? P : P} onChange={reloadAll} />)}
         {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on.</div>}
       </div>
       <div className="card row-list">
@@ -232,7 +242,7 @@ export default function PartnerPage() {
         </div>
         {(notes.data ?? []).map((n) => (
           <div key={n.id} className="li" style={{ display: "flex", gap: 10 }}>
-            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}</div>{n.note}</div>
+            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}{who(n.partner_id)}</div>{n.note}</div>
             <button className="linklike muted" aria-label="Remove note" onClick={() => removeNote(n)}>✕</button>
           </div>
         ))}
@@ -267,7 +277,7 @@ export default function PartnerPage() {
         )}
         {(pledges.data ?? []).map((x) => (
           <div key={x.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <div className="grow"><div className="t">{money(x.amount_cents, true)} a month</div>
+            <div className="grow"><div className="t">{money(x.amount_cents, true)} a month<span className="muted small">{who(x.partner_id)}</span></div>
               <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ended ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
             {activePledge(x) && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>Stopped</button>}
           </div>
@@ -275,7 +285,7 @@ export default function PartnerPage() {
         {G.slice(0, 24).map((g) => (
           <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <div className="grow"><div className="t">{money(g.amount_cents)} <span className="muted small">{g.kind === "monthly" ? "monthly" : "one-time"}</span></div>
-              <div className="sub">{shortDate(g.gift_date)} {g.gift_date.slice(0, 4)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
+              <div className="sub">{shortDate(g.gift_date)} {g.gift_date.slice(0, 4)}{who(g.partner_id)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
             <button className={`btn sm ${g.thanked_at ? "ghost" : ""}`} onClick={() => thankGift(g)}>{g.thanked_at ? "✓ Thanked" : "Thanked"}</button>
           </div>
         ))}
@@ -287,7 +297,7 @@ export default function PartnerPage() {
           <div className="li"><b>🐣 Gifts for our daughter</b></div>
           {(baby.data ?? []).map((g) => (
             <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <div className="grow"><div className="t">{money(g.amount_cents)}</div><div className="sub">{shortDate(g.gift_date)}{g.note ? ` · ${g.note}` : ""}</div></div>
+              <div className="grow"><div className="t">{money(g.amount_cents)}</div><div className="sub">{shortDate(g.gift_date)}{who(g.partner_id)}{g.note ? ` · ${g.note}` : ""}</div></div>
               <button className={`btn sm ${g.thanked_at ? "ghost" : ""}`} onClick={() => thankBaby(g)}>{g.thanked_at ? "✓ Thanked" : "Thanked"}</button>
             </div>
           ))}
@@ -305,7 +315,7 @@ export default function PartnerPage() {
         </div>
         {hh ? (
           <>
-            {members.map((m) => <Link key={m.id} href={`/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</Link>)}
+            {members.map((m) => <a key={m.id} href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${m.id}`} className="li">{pname(m)} ›</a>)}
             <div className="li" style={{ display: "flex", gap: 8 }}>
               <button className="btn sm grow" onClick={() => setSearch("member")}>Add someone to this household…</button>
               <button className="btn ghost sm" onClick={() => patch({ household_id: null })}>Leave</button>
