@@ -28,7 +28,15 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
   for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!str(get(r, C.listing)) || !(Number(get(r, C.amount)) > 0)) break; body.push(r); }
   const funds = new Map<string, number>(); for (const r of body) funds.set(str(get(r, C.fund)), (funds.get(str(get(r, C.fund))) ?? 0) + 1);
   const mainFund = [...funds.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  const byName = new Map(partners.map((p) => [pname(p).toLowerCase(), p.id]));
+  const byName = new Map<string, string>();
+  for (const p of partners) for (const n of [...(p.aliases ?? []), pname(p)]) byName.set(n.trim().toLowerCase(), p.id);
+  // Josh for Joshua, Dan for Daniel: same last name and one first name starts the other, when only one partner fits.
+  const guess = (first: string, last: string) => {
+    const f = first.toLowerCase(), l = last.toLowerCase();
+    if (!f || !l) return null;
+    const hits = partners.filter((p) => p.last_name.toLowerCase() === l && p.first_name && (p.first_name.toLowerCase().startsWith(f) || f.startsWith(p.first_name.toLowerCase())));
+    return hits.length === 1 ? hits[0].id : null;
+  };
   const donors = body.map((r) => {
     const first = str(get(r, C.first)), last = str(get(r, C.last)), date = iso(get(r, C.received)) || iso(get(r, C.created));
     const amount_cents = cents(get(r, C.amount)), fund = str(get(r, C.fund));
@@ -38,7 +46,7 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
       email: str(get(r, C.email)), phone: str(get(r, C.phone)),
       address: [str(get(r, C.a1)), str(get(r, C.a2)), csz].filter(Boolean).join("\n"),
       memo: [fund && fund !== mainFund ? `Through ${fund}` : "", str(get(r, C.memo))].filter(Boolean).join(" · "),
-      pick: byName.get(`${first} ${last}`.trim().toLowerCase()) ?? "new",
+      pick: byName.get(`${first} ${last}`.trim().toLowerCase()) ?? guess(first, last) ?? "new",
     };
   });
   // Totals: each label sits just right of its number.
@@ -179,7 +187,7 @@ function PartnerSearch({ partners, start, title, onPick }: { partners: Partner[]
   const [q, setQ] = useState(start);
   const sorted = useMemo(() => [...partners].sort((a, b) => pname(a).localeCompare(pname(b))), [partners]);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = sorted.filter((p) => { const n = `${pname(p)} ${p.email ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); });
+  const hits = sorted.filter((p) => { const n = `${pname(p)} ${(p.aliases ?? []).join(" ")} ${p.email ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); });
   return (
     <div className="scrim center" onClick={() => onPick(null)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -187,7 +195,7 @@ function PartnerSearch({ partners, start, title, onPick }: { partners: Partner[]
         <div className="body">
           <input className="input" style={{ fontSize: 16 }} type="search" placeholder="Type a name" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <div className="row-list" style={{ maxHeight: 340, overflowY: "auto" }}>
-            {hits.map((p) => <button key={p.id} className="li linklike" style={{ width: "100%", textAlign: "left" }} onClick={() => onPick(p.id)}><div className="t">{pname(p)}</div>{p.email && <div className="sub">{p.email}</div>}</button>)}
+            {hits.map((p) => <button key={p.id} className="li linklike" style={{ width: "100%", textAlign: "left" }} onClick={() => onPick(p.id)}><div className="t">{pname(p)}</div>{(p.aliases?.length || p.email) && <div className="sub">{[(p.aliases ?? []).length ? `also ${p.aliases.join(", ")}` : "", p.email ?? ""].filter(Boolean).join(" · ")}</div>}</button>)}
             {!hits.length && <div className="small muted">No partner matches “{q}”.</div>}
           </div>
           <div className="btn-row"><button className="btn" onClick={() => onPick("new")}>➕ Add as a new partner</button><button className="btn ghost" onClick={() => onPick("none")}>Don&apos;t link</button></div>
