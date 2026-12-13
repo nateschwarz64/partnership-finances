@@ -59,7 +59,7 @@ export default function PartnerPage() {
     const s = (k: string) => String(f.get(k) ?? "").trim() || null;
     await patch({
       first_name: s("first") ?? "", last_name: s("last") ?? "", phone: s("phone"), email: s("email"), address: s("address"),
-      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"), how_met: s("how_met"), family: s("family"), church: s("church"),
+      preferred_contact: s("contact"), birthday: s("birthday"), anniversary: s("anniversary"), bank_match: s("bank_match"), how_met: s("how_met"), family: s("family"), aliases: (s("aliases") ?? "").split(",").map((t) => t.trim()).filter(Boolean), church: s("church"),
       tags: (s("tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     });
     setEditing(false);
@@ -170,6 +170,7 @@ export default function PartnerPage() {
             <label className="field"><span>Birthday</span><input className="input" type="date" name="birthday" defaultValue={P.birthday ?? ""} /></label>
             <label className="field"><span>Anniversary</span><input className="input" type="date" name="anniversary" defaultValue={P.anniversary ?? ""} /></label>
             <label className="field" style={{ gridColumn: "1 / -1" }}><span>Family (spouse, kids&apos; names and ages)</span><textarea className="input" name="family" rows={2} defaultValue={P.family ?? ""} /></label>
+            <label className="field" style={{ gridColumn: "1 / -1" }}><span>Other names they give under (commas), e.g. Josh Smith</span><input className="input" name="aliases" defaultValue={(P.aliases ?? []).join(", ")} /></label>
             <label className="field"><span>How we met</span><input className="input" name="how_met" defaultValue={P.how_met ?? ""} /></label>
             <label className="field"><span>Church</span><input className="input" name="church" defaultValue={P.church ?? ""} /></label>
             <label className="field"><span>Tags (commas)</span><input className="input" name="tags" defaultValue={P.tags.join(", ")} /></label>
@@ -196,10 +197,11 @@ export default function PartnerPage() {
           <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} on ${shortDate(G[0].gift_date)}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}</div>
         </div><span className="muted">›</span>
       </button>
-      {!editing && (P.family || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
+      {!editing && (P.family || (P.aliases ?? []).length > 0 || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
         <div className="card" style={{ padding: 12, display: "grid", gap: 4 }}>
           {P.family && <div style={{ whiteSpace: "pre-line" }}><span className="muted small">Family</span> {P.family}</div>}
           {members.length > 0 && <div><span className="muted small">Household</span> {members.map((m, i) => <span key={m.id}>{i ? ", " : ""}<Link href={`/partners/p/?id=${m.id}`}>{pname(m)}</Link></span>)}</div>}
+          {(P.aliases ?? []).length > 0 && <div><span className="muted small">Also goes by</span> {P.aliases.join(", ")}</div>}
           {P.how_met && <div><span className="muted small">How we met</span> {P.how_met}</div>}
           {P.church && <div><span className="muted small">Church</span> {P.church}</div>}
           {P.birthday && <div><span className="muted small">Birthday</span> {shortDate(P.birthday)}</div>}
