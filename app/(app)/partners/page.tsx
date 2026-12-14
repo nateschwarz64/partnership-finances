@@ -27,6 +27,8 @@ export default function Partners() {
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
+  // Clergy housing allowance (typed on Overview): no income tax on that part of the pay.
+  const housingQ = useQuery<{ monthly_gross_cents: number }[]>("income_sources_housing", (sb) => sb.from("pf_income_sources").select("monthly_gross_cents").eq("kind", "housing_allowance").is("archived_at", null));
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
   // Make any follow-ups the rules call for (a week ahead), then show them.
   useEffect(() => { supabase().rpc("pf_run_task_rules").then(({ data }: { data: number | null }) => { if (data) tasks.reload(); }); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,14 +53,18 @@ export default function Partners() {
   const tax = Number(goal.data?.support_tax_pct ?? 0), fee = Number(goal.data?.support_fee_pct ?? 10);
   // AIMS's own monthly money is added to the pay after the fee, so partners only need to cover the rest.
   const aimsMonthly = pl.filter((p) => activePledge(p) && !notAims(p.partner_id)).reduce((t, p) => t + p.amount_cents, 0);
-  const needed = Math.max(0, Math.round((budgetNeed / (1 - tax / 100) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
+  const housing = (housingQ.data ?? []).reduce((t, x) => t + x.monthly_gross_cents, 0);
+  // Taxes come out after the pay, on everything except the housing allowance.
+  const afterTax = (pay: number) => pay - (tax / 100) * Math.max(0, pay - housing);
+  const payFor = (takeHome: number) => (takeHome <= housing ? takeHome : (takeHome - (tax / 100) * housing) / (1 - tax / 100));
+  const needed = Math.max(0, Math.round((payFor(budgetNeed) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
   // Aim for what the budget needs; fall back to the saved goal when there's no budget this month.
   const target = budgetNeed > 0 ? needed : goalCents;
   const pct = target ? Math.round((pledged / target) * 100) : 0;
   // What's really coming in: the last two AIMS paychecks (one month), after taxes.
   const recentPay = (stmts.data ?? []).slice(0, 2);
-  const payNow = recentPay.length ? Math.round((recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length)) * (1 - tax / 100)) : null;
-  const promisedPay = Math.round((pledged * (1 - fee / 100) + aimsMonthly) * (1 - tax / 100));
+  const payNow = recentPay.length ? Math.round(afterTax(recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length))) : null;
+  const promisedPay = Math.round(afterTax(pledged * (1 - fee / 100) + aimsMonthly));
   const fits = payNow != null && payNow >= budgetNeed;
   const m = monthKey();
   const thisMonth = G.filter((g) => g.gift_date >= m && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
@@ -163,7 +169,7 @@ export default function Partners() {
           <span style={{ fontSize: 24 }}>💵</span>
           <div className="grow"><div className="sub">Coming in now</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{payNow != null ? `${money(payNow, true)} a month` : "Bring in an AIMS statement"}</div>
-            <div className="sub">{payNow != null ? `Your last ${recentPay.length} AIMS paycheck${recentPay.length > 1 ? "s" : ""}${tax ? `, less ${tax}% taxes` : ""}. ` : ""}If every promise comes in: {money(promisedPay, true)}.</div></div>
+            <div className="sub">{payNow != null ? `Your last ${recentPay.length} AIMS paycheck${recentPay.length > 1 ? "s" : ""}${tax ? `, less ${tax}% taxes${housing ? " (not on the housing allowance)" : ""}` : ""}. ` : ""}If every promise comes in: {money(promisedPay, true)}.</div></div>
         </div>
         <Link href="/budget/" className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 24 }}>🧾</span>
@@ -187,10 +193,11 @@ export default function Partners() {
           <div style={{ height: 10, background: "var(--gry-s)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
           {showGoal ? (
             <div className="small muted" style={{ display: "grid", gap: 6 }}>
-              <div>How {money(target, true)} is worked out: budget {money(budgetNeed, true)}{tax ? `, plus ${tax}% taxes` : ""}{aimsMonthly ? `, minus ${money(aimsMonthly, true)} AIMS gives you` : ""}{fee ? `, plus the ${fee}% AIMS fee on donations` : ""}.{budgetNeed ? "" : " (No budget set this month, so your saved goal is used.)"}</div>
+              <div>How {money(target, true)} is worked out: budget {money(budgetNeed, true)}{tax ? `, plus ${tax}% taxes${housing ? ` on everything above the ${money(housing, true)} a month housing allowance` : ""}` : ""}{aimsMonthly ? `, minus ${money(aimsMonthly, true)} AIMS gives you` : ""}{fee ? `, plus the ${fee}% AIMS fee on donations` : ""}.{budgetNeed ? "" : " (No budget set this month, so your saved goal is used.)"}</div>
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
-                <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Payroll taxes taken from your pay (%)", tax)}>Taxes: {tax}%</button>
+                <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Taxes taken out after your pay, on everything except the housing allowance (%)", tax)}>Taxes: {tax}%</button>
                 <button className="btn ghost sm" onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
+                <Link href="/overview/" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
                 {!budgetNeed && <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>}
               </div>
             </div>

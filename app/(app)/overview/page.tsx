@@ -110,7 +110,7 @@ export default function Overview() {
                 <td><button className="btn ghost sm" onClick={() => removeSource(s.id)}>Remove</button></td>
               </tr>
             ) : (
-              <tr key={s.id}><td>{s.name}{s.person ? ` (${s.person})` : ""}</td><td className="muted">{KIND_LABEL[s.kind]}</td><td className="num r">{money(s.monthly_gross_cents)}</td></tr>
+              <tr key={s.id}><td>{s.name}{s.person ? ` (${s.person})` : ""}</td><td className="muted">{KIND_LABEL[s.kind]}{s.kind === "housing_allowance" ? ` · ${money(s.monthly_gross_cents * 12, true)} a year` : ""}</td><td className="num r">{money(s.monthly_gross_cents)}</td></tr>
             ))}
             {editing && <tr><td colSpan={4}><button className="btn sm" onClick={() => saveSource({ name: src.length ? "Housing allowance" : "Salary", kind: src.length ? "housing_allowance" : "salary", sort: src.length })}>Add a line</button></td></tr>}
             {!src.length && !editing && <tr><td className="muted">Tap Edit to add your salary and housing allowance as separate lines.</td></tr>}
