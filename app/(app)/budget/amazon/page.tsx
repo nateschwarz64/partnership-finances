@@ -11,7 +11,8 @@ import { isoDate, num, parseCsv } from "@/lib/bank";
 
 // Amazon order history -> "what was it?" notes on Amazon charges.
 // The file is read here in the browser; only the short item notes are saved, on the matching purchases.
-type Group = { key: string; order: string; date: string; ship: string | null; cents: number; items: string[]; used?: boolean };
+type Line = { total: number; unit: number; unitTax: number; qty: number; ship: number; disc: number; shipSub: number; shipTax: number };
+type Group = { key: string; order: string; orders: string[]; date: string; ship: string | null; cands: number[]; items: string[]; lines: Line[]; used?: boolean };
 type Charge = { id: string; tx_date: string; amount_cents: number; description: string; note: string | null };
 type TxC = Tx & { checked_ok?: boolean };
 type Match = { tx: Charge; group: Group; note: string; skip: boolean };
@@ -25,42 +26,67 @@ const noteFor = (items: string[]) => {
 };
 const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 
-function readOrders(text: string): { shipments: Group[]; orders: Group[]; rows: number } {
-  const rows = parseCsv(text.replace(/^﻿/, ""));
+// Amazon's file can repeat order or shipment totals on every item line, so each group gets a few possible totals:
+// the lines added up, a total repeated on every line, item prices + tax − discounts + shipping, and the shipment subtotals.
+function totals(lines: Line[]): number[] {
+  const c = new Set<number>();
+  const sum = (f: (l: Line) => number) => lines.reduce((t, l) => t + f(l), 0);
+  const once = (f: (l: Line) => number) => [...new Set(lines.map(f))].reduce((t, v) => t + v, 0);
+  c.add(sum((l) => l.total));
+  if (new Set(lines.map((l) => l.total)).size === 1) c.add(lines[0].total);
+  c.add(sum((l) => Math.round((l.unit + l.unitTax) * (l.qty || 1)) - Math.abs(l.disc) + l.ship));
+  c.add(sum((l) => Math.round((l.unit + l.unitTax) * (l.qty || 1)) - Math.abs(l.disc)) + once((l) => l.ship));
+  if (lines.some((l) => l.shipSub)) { c.add(once((l) => l.shipSub + l.shipTax)); c.add(sum((l) => l.shipSub + l.shipTax)); }
+  return [...c].filter((v) => v > 0);
+}
+
+function readOrders(text: string): { shipments: Group[]; orders: Group[]; days: Group[]; rows: number } {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ""));
   const head = rows[0]?.map((h) => h.trim()) ?? [];
   const col = (n: string) => head.indexOf(n);
   const [cOrder, cDate, cShip, cTotal, cName, cStatus] = ["Order ID", "Order Date", "Ship Date", "Total Amount", "Product Name", "Order Status"].map(col);
+  const [cUnit, cUnitTax, cQty, cShipC, cDisc, cSub, cSubTax] = ["Unit Price", "Unit Price Tax", "Original Quantity", "Shipping Charge", "Total Discounts", "Shipment Item Subtotal", "Shipment Item Subtotal Tax"].map(col);
   if (cOrder < 0 || cDate < 0 || cTotal < 0 || cName < 0) throw new Error("This doesn't look like the Amazon order history file. Look for the one with Order ID, Order Date and Total Amount columns.");
-  const ships = new Map<string, Group>(), orders = new Map<string, Group>();
+  const c = (r: string[], i: number) => (i >= 0 ? Math.round(num(r[i]) * 100) : 0);
+  const ships = new Map<string, Group>(), orders = new Map<string, Group>(), byDay = new Map<string, Group>();
   let n = 0;
   for (const r of rows.slice(1)) {
     if (!r[cOrder]) continue;
     if (cStatus >= 0 && /cancel/i.test(r[cStatus] ?? "")) continue;
     const date = isoDate(r[cDate]); if (!date) continue;
     const ship = cShip >= 0 ? isoDate(r[cShip]) : null;
-    const cents = Math.round(num(r[cTotal]) * 100);
+    const line: Line = { total: c(r, cTotal), unit: c(r, cUnit), unitTax: c(r, cUnitTax), qty: cQty >= 0 ? num(r[cQty]) : 1, ship: c(r, cShipC), disc: c(r, cDisc), shipSub: c(r, cSub), shipTax: c(r, cSubTax) };
     n++;
     for (const [map, key] of [[ships, `${r[cOrder]}|${ship ?? ""}`], [orders, r[cOrder]]] as const) {
-      const g = map.get(key) ?? { key, order: r[cOrder], date, ship, cents: 0, items: [] };
-      g.cents += cents; g.items.push(r[cName] ?? "");
+      const g = map.get(key) ?? { key, order: r[cOrder], orders: [r[cOrder]], date, ship, cands: [], items: [], lines: [] };
+      g.lines.push(line); g.items.push(r[cName] ?? "");
       if (ship && (!g.ship || ship > g.ship)) g.ship = ship;
       map.set(key, g);
     }
   }
-  return { shipments: [...ships.values()], orders: [...orders.values()], rows: n };
+  const all = [...ships.values(), ...orders.values()];
+  for (const g of all) g.cands = totals(g.lines);
+  // Orders placed or shipped together can come through as one charge: add up each day's orders.
+  for (const o of orders.values()) for (const k of new Set([`o|${o.date}`, o.ship ? `s|${o.ship}` : ""]))
+    if (k) { const g = byDay.get(k) ?? { key: k, order: k, orders: [], date: o.date, ship: o.ship, cands: [0], items: [], lines: [] };
+      if (o.date < g.date) g.date = o.date;
+      if (o.ship && (!g.ship || o.ship > g.ship)) g.ship = o.ship;
+      g.orders.push(o.order); g.items.push(...o.items); g.cands = [g.cands[0] + (o.cands[0] ?? 0)]; byDay.set(k, g); }
+  return { shipments: [...ships.values()], orders: [...orders.values()], days: [...byDay.values()].filter((g) => g.orders.length > 1), rows: n };
 }
 
-function match(charges: Charge[], shipments: Group[], orders: Group[]): Match[] {
+function match(charges: Charge[], shipments: Group[], orders: Group[], dayGroups: Group[]): Match[] {
   const out: Match[] = [];
-  const fits = (t: Charge, g: Group) => !g.used && Math.abs(-t.amount_cents - g.cents) <= 2 && days(t.tx_date, g.date) >= -1 && days(t.tx_date, g.ship ?? g.date) <= 10;
+  const fits = (t: Charge, g: Group) => !g.used && g.cands.some((v) => Math.abs(-t.amount_cents - v) <= 3) && days(t.tx_date, g.date) >= -1 && days(t.tx_date, g.ship ?? g.date) <= 10;
   // Oldest first so earlier charges take earlier orders.
   for (const t of [...charges].sort((a, b) => a.tx_date.localeCompare(b.tx_date))) {
     const pick = (gs: Group[]) => gs.filter((g) => fits(t, g)).sort((a, b) => Math.abs(days(t.tx_date, a.ship ?? a.date)) - Math.abs(days(t.tx_date, b.ship ?? b.date)))[0];
-    const g = pick(shipments) ?? pick(orders);
+    const g = pick(shipments) ?? pick(orders) ?? pick(dayGroups.filter((d) => d.orders.every((o) => !orders.find((x) => x.order === o)?.used)));
     if (!g) continue;
     g.used = true;
-    if (g.key === g.order) shipments.filter((s) => s.order === g.order).forEach((s) => (s.used = true));
-    else { const o = orders.find((x) => x.order === g.order); if (o && o.cents === g.cents) o.used = true; }
+    // Whole orders (or days of orders) used up; a single shipment leaves the rest of its order free.
+    if (g.key === g.order) for (const id of g.orders) { shipments.filter((x) => x.order === id).forEach((x) => (x.used = true)); orders.filter((x) => x.order === id).forEach((x) => (x.used = true)); }
+    else if (!shipments.some((x) => x.order === g.order && !x.used)) orders.filter((x) => x.order === g.order).forEach((x) => (x.used = true));
     const note = noteFor(g.items);
     out.push({ tx: t, group: g, note, skip: !!t.note && !t.note.startsWith(MARK) });
   }
@@ -76,14 +102,14 @@ export default function AmazonOrders() {
     if (!f) return;
     setBusy(true); setRes(null);
     try {
-      const { shipments, orders, rows } = readOrders(await f.text());
+      const { shipments, orders, days: dayGroups, rows } = readOrders(await f.text());
       if (!orders.length) throw new Error("No orders found in that file.");
       const from = [orders.map((o) => o.date).sort()[0], YEAR_START].sort()[1];
       const { data, error } = await supabase().from("pf_transactions").select("id,tx_date,amount_cents,description,note")
         .or("description.ilike.%amazon%,description.ilike.%amzn%").lt("amount_cents", 0).is("split_of", null).gte("tx_date", from).limit(5000);
       if (error) throw new Error(error.message);
       const charges = (data ?? []) as Charge[];
-      setRes({ matches: match(charges, shipments, orders), charges: charges.length, rows });
+      setRes({ matches: match(charges, shipments, orders, dayGroups), charges: charges.length, rows });
     } catch (e) { toast((e as Error).message); }
     setBusy(false);
   }
