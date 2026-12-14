@@ -108,19 +108,30 @@ export default function Sort() {
     if (error) toast(`Didn't save the note: ${error.message}`);
   }
 
+  // Sorted-for-you grouped by store (A to Z), so each store is checked once.
+  const placeOf = (r: Tx) => {
+    const f = (funds.data ?? []).find((x) => x.id === r.fund_id), c = (cats.data ?? []).find((x) => x.id === r.category_id);
+    return f ? `${f.icon ?? ""} ${f.name}${c ? ` › ${c.name}` : ""}`.trim() : "nowhere";
+  };
+  const autoGroups = (() => {
+    const m = new Map<string, Tx[]>();
+    for (const r of autos.data ?? []) { const n = store.name(r); m.set(n, [...(m.get(n) ?? []), r]); }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, rows]) => ({ name, rows, places: [...new Set(rows.map(placeOf))] }));
+  })();
   async function undoAuto(r: Tx) {
     autos.set((autos.data ?? []).filter((x) => x.id !== r.id));
     const { error } = await supabase().from("pf_transactions").update({ fund_id: null, category_id: null, status: "to_sort", auto_sorted: false }).eq("id", r.id);
     if (error) { toast(error.message); autos.reload(); } else { toast("Back in To sort"); refreshAll(); }
   }
-  async function changeAuto(r: Tx, fundId: string, catId: string | null) {
-    autos.set((autos.data ?? []).filter((x) => x.id !== r.id));
-    const { error } = await supabase().rpc("pf_sort", { p_ids: [r.id], p_fund: fundId, p_category: catId });
+  async function changeAuto(r: Tx | Tx[], fundId: string, catId: string | null) {
+    const ids = (Array.isArray(r) ? r : [r]).map((x) => x.id);
+    autos.set((autos.data ?? []).filter((x) => !ids.includes(x.id)));
+    const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
     if (error) { toast(error.message); autos.reload(); } else { toast("Changed"); refreshAll(); }
   }
-  async function autosLookGood() {
-    const ids = (autos.data ?? []).map((r) => r.id);
-    autos.set([]);
+  async function autosLookGood(only?: string[]) {
+    const ids = only ?? (autos.data ?? []).map((r) => r.id);
+    autos.set((autos.data ?? []).filter((r) => !ids.includes(r.id)));
     const { error } = await supabase().from("pf_transactions").update({ auto_sorted: false }).in("id", ids);
     if (error) { toast(error.message); autos.reload(); } else toast("Thanks! Those are all set.");
   }
@@ -177,14 +188,23 @@ export default function Sort() {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ flex: 1 }}>✨ <b>{autos.data.length} sorted for you</b> <span className="small muted">stores that always go to the same place</span></span>
             <button className="btn ghost sm" onClick={() => setShowAutos(!showAutos)}>{showAutos ? "Hide" : "Look"}</button>
-            <button className="btn sm" onClick={autosLookGood}>Looks good</button>
+            <button className="btn sm" onClick={() => autosLookGood()}>All look good</button>
           </div>
-          {showAutos && autos.data.map((r) => (
-            <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
-              <div style={{ flex: "1 1 160px", minWidth: 0 }}><b>{store.name(r)}</b> <span className="num small">{money(r.amount_cents)}</span><div className="small muted">{shortDate(r.tx_date)}</div></div>
-              <div style={{ flex: "2 1 240px" }}><InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={r.fund_id} catId={r.category_id} onPick={(f, c) => changeAuto(r, f, c)} /></div>
-              {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => changeAuto(r, f, c)} />}
-              <button className="btn ghost sm" onClick={() => undoAuto(r)}>Undo</button>
+          {showAutos && autoGroups.map((g) => (
+            <div key={g.name} style={{ display: "grid", gap: 6, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 160px", minWidth: 0 }}><b>{g.name}</b> <span className="small muted">· {g.rows.length} · {money(g.rows.reduce((t, r) => t + r.amount_cents, 0))}</span>
+                  <div className="small muted">{g.places.length === 1 ? `All went to ${g.places[0]}` : `Went to ${g.places.join(", ")}`}</div></div>
+                <div style={{ flex: "2 1 240px" }}><InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={g.rows[0].fund_id} catId={g.rows[0].category_id} onPick={(f, c) => changeAuto(g.rows, f, c)} /></div>
+                <button className="btn sm" onClick={() => autosLookGood(g.rows.map((r) => r.id))}>✓ Right</button>
+              </div>
+              {g.rows.map((r) => (
+                <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", paddingLeft: 12 }}>
+                  <span className="small muted" style={{ flex: 1 }}>{shortDate(r.tx_date)} · <span className="num">{money(r.amount_cents)}</span>{g.places.length > 1 ? ` · ${placeOf(r)}` : ""}{r.note ? ` · ${r.note}` : ""}</span>
+                  {r.amount_cents < 0 && <Occasions cats={cats.data ?? []} onPick={(f, c) => changeAuto(r, f, c)} />}
+                  <button className="btn ghost sm" onClick={() => undoAuto(r)}>Undo</button>
+                </div>
+              ))}
             </div>
           ))}
         </div>
