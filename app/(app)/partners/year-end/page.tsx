@@ -18,26 +18,28 @@ export default function YearEnd() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const gifts = useQuery<G[]>(`ye_gifts:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents,kind").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
   const baby = useQuery<FG[]>(`ye_fundgifts:${year}`, (sb) => sb.from("pf_fund_gifts").select("partner_id,amount_cents").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
+  const cards = useQuery<FG[]>(`ye_giftcards:${year}`, (sb) => sb.from("pf_gift_cards").select("partner_id,amount_cents").gte("given_on", `${year}-01-01`).lte("given_on", `${year}-12-31`));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const done = useQuery<YT[]>(`ye_done:${year}`, (sb) => sb.from("pf_year_thanks").select("*").eq("year", year));
 
   const rows = useMemo(() => {
-    const tot = new Map<string, { gave: number; monthly: boolean; baby: number }>();
-    for (const g of gifts.data ?? []) if (g.partner_id) { const t = tot.get(g.partner_id) ?? { gave: 0, monthly: false, baby: 0 }; t.gave += g.amount_cents; t.monthly ||= g.kind === "monthly"; tot.set(g.partner_id, t); }
-    for (const g of baby.data ?? []) if (g.partner_id) { const t = tot.get(g.partner_id) ?? { gave: 0, monthly: false, baby: 0 }; t.baby += g.amount_cents; tot.set(g.partner_id, t); }
+    const tot = new Map<string, { gave: number; monthly: boolean; baby: number; cards: number }>();
+    for (const g of gifts.data ?? []) if (g.partner_id) { const t = tot.get(g.partner_id) ?? { gave: 0, monthly: false, baby: 0, cards: 0 }; t.gave += g.amount_cents; t.monthly ||= g.kind === "monthly"; tot.set(g.partner_id, t); }
+    for (const g of baby.data ?? []) if (g.partner_id) { const t = tot.get(g.partner_id) ?? { gave: 0, monthly: false, baby: 0, cards: 0 }; t.baby += g.amount_cents; tot.set(g.partner_id, t); }
+    for (const g of cards.data ?? []) if (g.partner_id) { const t = tot.get(g.partner_id) ?? { gave: 0, monthly: false, baby: 0, cards: 0 }; t.cards += g.amount_cents; tot.set(g.partner_id, t); }
     // One card per household: totals add up, the household's name and address go on the envelope.
     const hmap = new Map((hhs.data ?? []).map((h) => [h.id, h]));
-    const groups = new Map<string, { key: string; name: string; address: string | null; ids: string[]; link: string; gave: number; monthly: boolean; baby: number }>();
+    const groups = new Map<string, { key: string; name: string; address: string | null; ids: string[]; link: string; gave: number; monthly: boolean; baby: number; cards: number }>();
     for (const p of partners.data ?? []) {
       const t = tot.get(p.id); if (!t) continue;
       const h = p.household_id ? hmap.get(p.household_id) : undefined;
       const key = h ? h.id : p.id;
-      const g = groups.get(key) ?? { key, name: h ? h.name : pname(p), address: h?.address || null, ids: [], link: p.id, gave: 0, monthly: false, baby: 0 };
-      g.ids.push(p.id); g.gave += t.gave; g.baby += t.baby; g.monthly ||= t.monthly; g.address ||= p.address;
+      const g = groups.get(key) ?? { key, name: h ? h.name : pname(p), address: h?.address || null, ids: [], link: p.id, gave: 0, monthly: false, baby: 0, cards: 0 };
+      g.ids.push(p.id); g.gave += t.gave; g.baby += t.baby; g.cards += t.cards; g.monthly ||= t.monthly; g.address ||= p.address;
       groups.set(key, g);
     }
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [partners.data, gifts.data, baby.data, hhs.data]);
+  }, [partners.data, gifts.data, baby.data, cards.data, hhs.data]);
   const doneSet = new Set((done.data ?? []).filter((d) => d.done_at).map((d) => d.partner_id));
   const isDone = (r: { ids: string[] }) => r.ids.some((id) => doneSet.has(id));
   const sent = rows.filter(isDone).length;
@@ -75,7 +77,7 @@ export default function YearEnd() {
               <button className={`btn sm no-print ${ok ? "pri" : ""}`} aria-label={ok ? "Sent" : "Mark sent"} onClick={() => tick(r)}>{ok ? "✓" : "○"}</button>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="t"><Link href={`/partners/p/?id=${r.link}`}>{r.name}</Link></div>
-                <div className="sub">{r.gave ? `${money(r.gave)} given${r.monthly ? " (monthly)" : ""}` : ""}{r.gave && r.baby ? " · " : ""}{r.baby ? `${money(r.baby)} for our daughter` : ""}</div>
+                <div className="sub">{[r.gave ? `${money(r.gave)} given${r.monthly ? " (monthly)" : ""}` : "", r.baby ? `${money(r.baby)} for our daughter` : "", r.cards ? `${money(r.cards)} in gift cards` : ""].filter(Boolean).join(" · ")}</div>
                 <div className="small" style={{ whiteSpace: "pre-line", marginTop: 2 }}>{r.address?.trim() || <span className="muted">No address yet. Add it on their page.</span>}</div>
               </div>
             </div>

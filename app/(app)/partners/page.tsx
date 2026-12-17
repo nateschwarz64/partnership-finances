@@ -6,6 +6,7 @@ import { toast, useQuery } from "@/lib/data";
 import { money, monthKey, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
+import { GiftCardRow, type GiftCard } from "@/components/GiftCards";
 import { matchPeriods } from "@/lib/statements";
 
 type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither";
@@ -21,6 +22,7 @@ export default function Partners() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
   const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
+  const cardsToThank = useQuery<GiftCard[]>("gift_cards_to_thank", (sb) => sb.from("pf_gift_cards").select("*").is("thanked_at", null).order("given_on"));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
   const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
@@ -147,6 +149,8 @@ export default function Partners() {
       const who = g.partner_id ? pname(byId.get(g.partner_id)) : g.donor_name || "a giver";
       out.push({ icon: "🙏", text: `Thank ${who}`, why: `${money(g.amount_cents)} on ${shortDate(g.gift_date)}`, href: link(g.partner_id) });
     }
+    for (const c of (cardsToThank.data ?? []).slice(0, 2))
+      out.push({ icon: "🎁", text: `Thank ${c.giver}`, why: `${money(c.amount_cents)} ${c.store} gift card on ${shortDate(c.given_on)}`, href: c.partner_id ? link(c.partner_id) : "/partners/gift-cards/" });
     if (yearStmts.data) {
       const miss = matchPeriods(new Date().getFullYear(), todayIso, yearStmts.data).filter((r) => !r.stmt);
       const last = miss[miss.length - 1];
@@ -161,7 +165,7 @@ export default function Partners() {
   return (
     <>
       <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
-        <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
+        <div className="btn-row"><Link href="/partners/gift-cards/" className="btn">🎁 Gift card</Link><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
 
       <div className="card row-list">
         <div className="li"><b>Your monthly money</b></div>
@@ -238,9 +242,10 @@ export default function Partners() {
         </form>
       )}
 
-      {toThank.length > 0 && (
+      {toThank.length + (cardsToThank.data ?? []).length > 0 && (
         <div className="card row-list">
-          <div className="li"><b>🙏 Thank-yous to send ({toThank.length})</b></div>
+          <div className="li"><b>🙏 Thank-yous to send ({toThank.length + (cardsToThank.data ?? []).length})</b></div>
+          {(cardsToThank.data ?? []).map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cardsToThank.reload()} />)}
           {toThank.slice(0, moreThanks ? 30 : 3).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
           {toThank.length > 3 && <button className="li linklike" onClick={() => setMoreThanks(!moreThanks)}>{moreThanks ? "Show less" : `Show ${toThank.length - 3} more`}</button>}
         </div>
@@ -283,6 +288,7 @@ export default function Partners() {
         <Link href="/partners/statements/" className="li" style={missingCount > 0 ? { color: "var(--amb)" } : undefined}>{new Date().getFullYear()} statements{missingCount > 0 ? ` · ${missingCount} missing` : ""}{stmts.data?.[0] ? ` · last payday ${shortDate(stmts.data[0].pay_date)}` : ""} ›</Link>
         <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
         <Link href="/partners/year-end/" className="li">Year-end thank-yous ›</Link>
+        <Link href="/partners/gift-cards/" className="li">🎁 Gift cards ›</Link>
       </div>
     </>
   );
