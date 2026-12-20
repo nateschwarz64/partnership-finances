@@ -13,7 +13,7 @@ import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, type PersonalBalance } from "@/components/Personal";
-import { SubscriptionsCard, type SubsBalance } from "@/components/Subscriptions";
+type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
 type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
 
@@ -50,11 +50,14 @@ export default function Budget() {
   });
 
   // Saving goals, personal money and subscriptions get their own sections: no pace warnings, and their leftovers never pool.
-  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.saving || f.personal || f.slug === "subs").map((f) => f.id)), [fundList.data]);
-  const subs = (fundList.data ?? []).find((f) => f.slug === "subs");
+  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.saving || f.personal).map((f) => f.id)), [fundList.data]);
   const goals = (fundList.data ?? []).filter((f) => f.saving);
   const personal = (fundList.data ?? []).filter((f) => f.personal);
-  const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id)), [all.data, month, goalIds]);
+  // Subscriptions keeps what it doesn't spend (yearly renewals are saved for monthly), so its budget includes what carried in.
+  const subsCarried = subsBal.data?.[0]?.carried_cents ?? 0;
+  // Savings / Investments gets its own box in the Savings section: moving more there is good, never "running ahead".
+  const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id) && f.slug !== "save")
+    .map((f) => (f.slug === "subs" ? { ...f, budget_cents: Math.max(0, f.budget_cents + subsCarried) } : f)), [all.data, month, goalIds, subsCarried]);
   const history = useMemo(() => {
     const m = new Map<string, FundMonth[]>();
     for (const f of all.data ?? []) if (f.month < month) m.set(f.fund_id, [...(m.get(f.fund_id) ?? []), f]);
@@ -161,12 +164,24 @@ export default function Budget() {
         </Fragment>)}
       </div>
 
-      {subs && <SubscriptionsCard fund={subs} bills={bills.data ?? []} balance={subsBal.data?.[0]} month={month} current={current} />}
-
       {personal.some((x) => !x.parent_id) && <PersonalCard funds={personal.filter((x) => !x.parent_id)} balances={personalBal.data ?? []} month={month} current={current} />}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-        <h3 style={{ flex: 1 }}>Saving up</h3>
+      <h3 style={{ marginTop: 6 }}>🐷 Savings</h3>
+      {(() => {
+        const mine = (all.data ?? []).filter((x) => x.month === month);
+        const save = mine.filter((x) => x.slug === "save");
+        const moved = save.reduce((t, x) => t + x.spent_cents, 0);
+        const planned = save.reduce((t, x) => t + x.budget_cents, 0);
+        const setAside = mine.filter((x) => goals.some((g) => g.id === x.fund_id)).reduce((t, x) => t + x.budget_cents, 0);
+        return (
+          <div className="card" style={{ padding: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Link href={`/budget/purchases/?fund=${save[0]?.fund_id ?? ""}&month=${month}`} style={{ flex: 1, minWidth: 140, color: "inherit", textDecoration: "none" }}><div className="small muted">{current ? "Moved to savings & investments so far" : "Moved to savings & investments"} ›</div><b className="num" style={{ fontSize: 18 }}>{money(moved, true)}</b>{planned > 0 && <span className="small muted"> of {money(planned, true)} planned</span>}</Link>
+            <div style={{ flex: 1, minWidth: 140 }}><div className="small muted">Set aside for saving goals</div><b className="num" style={{ fontSize: 18 }}>{money(setAside, true)}</b></div>
+          </div>
+        );
+      })()}
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="small muted" style={{ flex: 1 }}>Saving up for things</div>
         <button className="btn sm" onClick={() => setGoalEdit({})}>+ Saving goal</button>
       </div>
       {goals.length ? (
@@ -222,7 +237,7 @@ export default function Budget() {
           intro="Your spare-money order is listed first." from={[opt(target)]} fromId={target.id} to={dest.map(opt)} onClose={() => setSheet(null)} />;
       })()}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Spare-money order</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Spare-money order</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
       {all.error && <p className="small" style={{ color: "var(--red)" }}>{all.error}</p>}
     </>
   );

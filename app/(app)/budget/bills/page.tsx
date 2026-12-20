@@ -43,6 +43,13 @@ export default function Bills() {
     if (error) return toast(error.message);
     toast(b.id ? "Saved" : `Added ${row.name}`); setEdit(null); bills.reload(); sugg.reload();
   }
+  async function setPaused(b: Partial<Bill>, paused: boolean) {
+    if (!b.id) return;
+    const { error } = await supabase().from("pf_bills").update({ paused_at: paused ? new Date().toISOString() : null }).eq("id", b.id);
+    if (error) return toast(error.message);
+    toast(paused ? `${b.name} is off for now` : `${b.name} is back on`); setEdit(null); bills.reload();
+  }
+  const paused = (bills.data ?? []).filter((b) => b.paused_at);
   async function remove(b: Partial<Bill>) {
     if (!b.id || !window.confirm(`Remove ${b.name}?`)) return;
     const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", b.id);
@@ -105,6 +112,18 @@ export default function Bills() {
         {bills.data && !due.length && <div className="empty"><b>No bills due this month</b>Add one with + Bill, or pick from the suggestions below.</div>}
       </div>
 
+      {paused.length > 0 && (
+        <div className="card row-list">
+          <div className="small muted" style={{ padding: "10px 14px 4px" }}>Turned off for now · not on the calendar</div>
+          {paused.map((b) => (
+            <button key={b.id} className="li linklike" style={{ width: "100%", opacity: 0.7 }} onClick={() => setEdit(b)}>
+              <div className="grow"><div className="t">{b.name}</div><div className="sub">{FREQ[b.frequency]}</div></div>
+              <span className="num">{money(b.amount_cents)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {!!sugg.data?.length && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
           <b>These look like regular bills</b>
@@ -157,7 +176,7 @@ export default function Bills() {
               <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={!!edit.autopay} onChange={(e) => setEdit({ ...edit, autopay: e.target.checked })} /> Paid automatically</label>
               {!edit.payee_key && <div className="small muted">Tip: bills added from the suggestions know their store, so they tick themselves off when paid.</div>}
             </div>
-            <footer>{edit.id && <button className="btn" style={{ marginRight: "auto" }} onClick={() => remove(edit)}>Remove</button>}<button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn pri" onClick={() => save(edit)}>Save</button></footer>
+            <footer>{edit.id && <button className="btn" style={{ marginRight: "auto" }} onClick={() => remove(edit)}>Remove</button>}{edit.id && <button className="btn" onClick={() => setPaused(edit, !edit.paused_at)}>{edit.paused_at ? "Turn back on" : "Turn off for now"}</button>}<button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn pri" onClick={() => save(edit)}>Save</button></footer>
           </div>
         </div>
       )}
