@@ -186,10 +186,11 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
   );
 }
 
-// Which budget funds each kind of gift card can pay for (by fund slug). "Use anywhere" cards show on the everyday funds.
+// Which budget funds each kind of gift card can pay for (by fund slug). Shopping now lives in
+// Health & personal care (slug "health"). "Use anywhere" cards show on the everyday funds.
 const FUNDS_FOR_KIND: Record<string, string[]> = {
   grocery: ["food"], restaurant: ["food"], coffee: ["food"],
-  online: ["shop"], store: ["shop"], fun: ["fun"], anywhere: ["food", "shop"],
+  online: ["health"], store: ["health"], fun: ["fun"], anywhere: ["food", "health"],
 };
 export const cardsForFund = (cards: GiftCard[], slug: string) => cards.filter((c) => !c.used_up_on && (FUNDS_FOR_KIND[kindOf(c)] ?? []).includes(slug));
 
