@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { money, shortDate } from "@/lib/format";
 import type { Category, Fund, Tx } from "@/lib/types";
+import { childFunds, firstCat, topFunds } from "@/lib/funds";
 import { ViewReceipt } from "@/components/Receipts";
 import { Occasions } from "@/components/Occasions";
 import type { MixPick } from "@/lib/stores";
@@ -104,7 +105,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
             <>
               <b>Which fund?</b>
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
-                {funds.map((f) => <button key={f.id} className="btn sm" onClick={() => pick(f)}>{f.icon} {f.name}</button>)}
+                {topFunds(funds).map((f) => <button key={f.id} className="btn sm" onClick={() => pick(f)}>{f.icon} {f.name}</button>)}
               </div>
             </>
           ) : (
@@ -112,6 +113,7 @@ export function SwipeSort({ rows, funds, cats, name, fact, receiptFor, onApply, 
               <b>{fundById.get(pickFund)?.icon} {fundById.get(pickFund)?.name}: which category?</b>
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 {cats.filter((c) => c.fund_id === pickFund).map((c) => <button key={c.id} className="btn sm" onClick={() => { onApply(tx.id, pickFund, c.id); reset(); }}>{c.name}</button>)}
+                {childFunds(funds, pickFund).map((k) => <button key={k.id} className="btn sm" onClick={() => { onApply(tx.id, k.id, firstCat(cats, k.id)); reset(); }}>{k.icon} {k.name}</button>)}
               </div>
               <button className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => setPickFund(null)}>‹ Other fund</button>
             </>

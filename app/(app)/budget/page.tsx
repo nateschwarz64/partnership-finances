@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@/lib/data";
 import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
 import { checkup, type Fit } from "@/lib/checkup";
@@ -152,14 +152,17 @@ export default function Budget() {
       )}
 
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-        {paces.map(({ f, p }) => <FundCard key={f.fund_id} f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
+        {paces.map(({ f, p }) => <Fragment key={f.fund_id}><FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
-          onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />)}
+          onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />
+          {/* Personal money is shown right under its parent (Fun), but each line keeps its own amount and rollover. */}
+          {personal.some((x) => x.parent_id === f.fund_id) && <PersonalCard parent={fundById.get(f.fund_id)} funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
+        </Fragment>)}
       </div>
 
       {subs && <SubscriptionsCard fund={subs} bills={bills.data ?? []} balance={subsBal.data?.[0]} month={month} current={current} />}
 
-      {personal.length > 0 && <PersonalCard funds={personal} balances={personalBal.data ?? []} month={month} current={current} />}
+      {personal.some((x) => !x.parent_id) && <PersonalCard funds={personal.filter((x) => !x.parent_id)} balances={personalBal.data ?? []} month={month} current={current} />}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
         <h3 style={{ flex: 1 }}>Saving up</h3>
