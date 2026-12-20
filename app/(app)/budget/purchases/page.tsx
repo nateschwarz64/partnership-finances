@@ -93,12 +93,6 @@ export default function Purchases() {
     history.replaceState(null, "", `${location.pathname}${str ? `?${str}` : ""}`);
   }
   const spentTotal = (txs.data ?? []).reduce((a, t) => a - t.amount_cents, 0);
-  const bycat = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const t of txs.data ?? []) { const k = t.category_id ? catById.get(t.category_id)?.name ?? "Other" : "No category"; m.set(k, (m.get(k) ?? 0) - t.amount_cents); }
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [txs.data, cats.data]);
   const bills = useQuery<Bill[]>("bills", (sb) => sb.from("pf_bills").select("*").is("archived_at", null).order("day_due"));
   const [w0, w1] = billWindow(month, addMonths);
   const lines = useQuery<BillLine[]>(`bill_lines:${month}`, (sb) => sb.from("pf_transactions").select("payee_key,amount_cents,tx_date").lt("amount_cents", 0).is("split_of", null).gte("tx_date", w0).lte("tx_date", w1));
@@ -125,6 +119,45 @@ export default function Purchases() {
     const { error } = await supabase().rpc("pf_sort", { p_ids: [t.id], p_fund: fundId, p_category: catId });
     if (error) { toast(error.message); txs.reload(); } else toast("Moved");
   }
+
+  // Inside a fund, transactions come grouped by category: biggest first, uncategorized last.
+  const grouped = !!fund && !flaggedOnly;
+  const groups = (() => {
+    const m = new Map<string, { key: string; name: string; txs: Tx[]; spent: number }>();
+    for (const t of rows) {
+      const k = t.category_id ?? "";
+      const g = m.get(k) ?? { key: k, name: t.category_id ? catById.get(t.category_id)?.name ?? "Other" : "No category", txs: [], spent: 0 };
+      g.txs.push(t); g.spent -= t.amount_cents; m.set(k, g);
+    }
+    return [...m.entries()].sort((a, b) => (a[0] === "") !== (b[0] === "") ? (a[0] === "" ? 1 : -1) : b[1].spent - a[1].spent).map(([, g]) => g);
+  })();
+  const row = (t: Tx) => (
+          <div key={t.id} className="li" style={{ display: "grid", gap: 6, cursor: "pointer" }} onClick={() => setOpen(open === t.id ? null : t.id)}>
+            <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="t">{t.flagged_at ? "🚩 " : ""}{store.name(t)}</div>
+                <div className="sub">{shortDate(t.tx_date)}{allMonths && !t.tx_date.startsWith(String(new Date().getFullYear())) ? ` ${t.tx_date.slice(0, 4)}` : ""}{grouped ? "" : ` · ${where(t)}`}{acctName(t) ? ` · ${acctName(t)}` : ""}{t.note ? ` · 📝 ${t.note}` : ""}{t.flag_note ? ` · 🚩 ${t.flag_note}` : ""}</div>
+              </div>
+              <div className="num" style={{ fontWeight: 700, color: t.amount_cents > 0 ? "var(--grn)" : undefined }}>{t.amount_cents > 0 ? "+" : ""}{money(t.amount_cents)}</div>
+            </div>
+            {open === t.id && (
+              <div style={{ display: "grid", gap: 8 }} onClick={(e) => e.stopPropagation()}>
+                <div className="small muted" style={{ overflowWrap: "anywhere" }}>{t.description}{t.memo ? ` · ${t.memo}` : ""}</div>
+                <input className="input" style={{ fontSize: 16 }} key={t.id} defaultValue={t.note ?? ""} placeholder="Note (optional): what was it for?"
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.note ?? "")) saveNote(t, v); }} />
+                <InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={t.fund_id} catId={t.category_id} onPick={(f, c) => move(t, f, c)} />
+                <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                  {t.flagged_at
+                    ? <><button className="btn sm pri" onClick={() => flag(t, false)}>✓ Done, clear the flag</button><button className="btn ghost sm" onClick={() => flag(t, true)}>Change the note</button></>
+                    : <button className="btn sm" onClick={() => flag(t, true)}>🚩 Flag</button>}
+                  {t.amount_cents < 0 && !t.split_of && <button className="btn ghost sm" onClick={() => setSplitting(t)}>Split</button>}
+                  {receiptFor.get(t.id) && <ViewReceipt path={receiptFor.get(t.id)!} />}
+                  <AmazonHelp tx={t} />
+                </div>
+              </div>
+            )}
+          </div>
+  );
 
   return (
     <>
@@ -161,7 +194,6 @@ export default function Purchases() {
       {fund && !flaggedOnly && !allMonths && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Spent this month</b><b className="num">{money(spentTotal)}</b></div>
-          {bycat.map(([name, v]) => <div key={name} className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{name}</span><span className="num">{v < 0 ? "+" : ""}{money(v)}</span></div>)}
           {due.length > 0 && <>
             <b style={{ marginTop: 6 }}>Bills</b>
             {due.map((d) => (
@@ -176,34 +208,17 @@ export default function Purchases() {
         </div>
       )}
       <input className="input" placeholder="🔍 Search every month: store, amount, account or note" type="search" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
-      <div className="card row-list">
-        {rows.map((t) => (
-          <div key={t.id} className="li" style={{ display: "grid", gap: 6, cursor: "pointer" }} onClick={() => setOpen(open === t.id ? null : t.id)}>
-            <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="t">{t.flagged_at ? "🚩 " : ""}{store.name(t)}</div>
-                <div className="sub">{shortDate(t.tx_date)}{allMonths && !t.tx_date.startsWith(String(new Date().getFullYear())) ? ` ${t.tx_date.slice(0, 4)}` : ""} · {where(t)}{acctName(t) ? ` · ${acctName(t)}` : ""}{t.note ? ` · 📝 ${t.note}` : ""}{t.flag_note ? ` · 🚩 ${t.flag_note}` : ""}</div>
-              </div>
-              <div className="num" style={{ fontWeight: 700, color: t.amount_cents > 0 ? "var(--grn)" : undefined }}>{t.amount_cents > 0 ? "+" : ""}{money(t.amount_cents)}</div>
-            </div>
-            {open === t.id && (
-              <div style={{ display: "grid", gap: 8 }} onClick={(e) => e.stopPropagation()}>
-                <div className="small muted" style={{ overflowWrap: "anywhere" }}>{t.description}{t.memo ? ` · ${t.memo}` : ""}</div>
-                <input className="input" style={{ fontSize: 16 }} key={t.id} defaultValue={t.note ?? ""} placeholder="Note (optional): what was it for?"
-                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (t.note ?? "")) saveNote(t, v); }} />
-                <InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={t.fund_id} catId={t.category_id} onPick={(f, c) => move(t, f, c)} />
-                <div className="btn-row" style={{ flexWrap: "wrap" }}>
-                  {t.flagged_at
-                    ? <><button className="btn sm pri" onClick={() => flag(t, false)}>✓ Done, clear the flag</button><button className="btn ghost sm" onClick={() => flag(t, true)}>Change the note</button></>
-                    : <button className="btn sm" onClick={() => flag(t, true)}>🚩 Flag</button>}
-                  {t.amount_cents < 0 && !t.split_of && <button className="btn ghost sm" onClick={() => setSplitting(t)}>Split</button>}
-                  {receiptFor.get(t.id) && <ViewReceipt path={receiptFor.get(t.id)!} />}
-                  <AmazonHelp tx={t} />
-                </div>
-              </div>
-            )}
+      {grouped && groups.map((g) => (
+        <div key={g.key} className="card row-list">
+          <div className="li" style={{ display: "flex", gap: 8, alignItems: "baseline", background: "var(--gry-s)" }}>
+            <b className="grow">{g.name} <span className="muted small" style={{ fontWeight: 500 }}>· {g.txs.length}</span></b>
+            <b className="num">{g.spent < 0 ? "+" : ""}{money(g.spent)}</b>
           </div>
-        ))}
+          {g.txs.map(row)}
+        </div>
+      ))}
+      <div className="card row-list" style={grouped && rows.length ? { display: "none" } : undefined}>
+        {!grouped && rows.map(row)}
         {txs.data && !rows.length && <div className="li muted">{flaggedOnly ? "Nothing flagged. 👍" : "No transactions match."}</div>}
       </div>
       {splitting && <SplitSheet tx={splitting} receipt={receiptFor.get(splitting.id)} funds={funds.data ?? []} cats={cats.data ?? []}
