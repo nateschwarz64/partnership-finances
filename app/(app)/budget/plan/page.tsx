@@ -9,7 +9,7 @@ import type { Fund } from "@/lib/types";
 // Decide once where spare money goes. Used by "Move spare" and the month-end close.
 export default function SparePlan() {
   const funds = useQuery<Fund[]>("funds", (sb) => sb.from("pf_funds").select("*").is("archived_at", null).order("sort"));
-  const all = (funds.data ?? []).filter((f) => f.kind === "spending");
+  const all = (funds.data ?? []).filter((f) => f.kind === "spending" && !f.personal);
   const list = targets(all);
   const rest = all.filter((f) => f.spare_rank === null);
 
@@ -55,7 +55,7 @@ export default function SparePlan() {
           <div className="small muted">Tip: put savings last with no limit, so anything left after the others lands there. Extra on the mortgage goes in Housing.</div>
         </div>
       )}
-      <p className="small muted">Funds that carry over (like Giving, if it does) keep their own leftovers. Spare money first covers any fund that went over, then follows this list.</p>
+      <p className="small muted">Funds that carry over (like Giving, if it does) and personal money keep their own leftovers. Spare money first covers any fund that went over, then follows this list.</p>
       <p className="small"><Link href="/budget/">Back to Budget</Link></p>
     </>
   );
