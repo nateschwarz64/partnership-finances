@@ -1,4 +1,4 @@
-export type Fund = { id: string; slug: string; name: string; kind: "spending" | "income" | "transfer" | "held"; monthly_budget_cents: number; carry_over: boolean; color: string | null; icon: string | null; sort: number; archived_at: string | null; spare_rank: number | null; spare_cap_cents: number | null; goal_cents: number | null; opens_month: number | null; personal: boolean; saving: boolean };
+export type Fund = { id: string; slug: string; name: string; kind: "spending" | "income" | "transfer" | "held"; monthly_budget_cents: number; carry_over: boolean; color: string | null; icon: string | null; sort: number; archived_at: string | null; spare_rank: number | null; spare_cap_cents: number | null; goal_cents: number | null; opens_month: number | null; personal: boolean; saving: boolean; parent_id: string | null };
 export type Category = { id: string; fund_id: string; name: string; archived_at: string | null; occasion?: boolean };
 export type Account = { id: string; name: string; kind: string; last4: string | null; balance_cents: number | null; balance_on: string | null };
 export type Tx = {
