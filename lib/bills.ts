@@ -32,3 +32,20 @@ export function billsDue(bills: Bill[], lines: BillLine[], month: string): Due[]
     return { bill: b, day, date, paid, state: paid ? "paid" : d < -3 ? "late" : d <= 7 ? "soon" : "later" } as Due;
   }).sort((a, b) => a.day - b.day);
 }
+
+// What a bill costs per month: a yearly $120 membership is $10 a month.
+export const monthlyShare = (b: Pick<Bill, "frequency" | "amount_cents">) => Math.round(b.amount_cents / STEP[b.frequency]);
+
+// The next date a bill is due (or renews), today or later.
+export function nextDue(b: Bill, today = todayIso()) {
+  const start = today.slice(0, 8) + "01";
+  for (let i = 0; i <= 12; i++) {
+    const d = new Date(`${start}T12:00:00`); d.setMonth(d.getMonth() + i);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+    if (!dueIn(b, month)) continue;
+    const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const date = `${month.slice(0, 8)}${String(Math.min(b.day_due ?? 1, days)).padStart(2, "0")}`;
+    if (date >= today) return date;
+  }
+  return today;
+}
