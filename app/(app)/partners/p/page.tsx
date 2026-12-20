@@ -8,6 +8,7 @@ import { money, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 import { PartnerSearch } from "@/components/PartnerSearch";
+import { GiftCardForm, GiftCardRow, type GiftCard } from "@/components/GiftCards";
 
 type FundGift = { id: string; partner_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
 const NONE = "00000000-0000-0000-0000-000000000000";
@@ -37,6 +38,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const notes = useQuery<PNote[]>(`notes:${ik}`, (sb) => sb.from("pf_partner_notes").select("*").in("partner_id", ids).order("noted_on", { ascending: false }).order("created_at", { ascending: false }));
   const tasks = useQuery<Task[]>(`tasks:${ik}`, (sb) => sb.from("pf_partner_tasks").select("*").in("partner_id", ids).is("done_at", null).order("due_on", { nullsFirst: false }));
   const baby = useQuery<FundGift[]>(`fundgifts:${ik}`, (sb) => sb.from("pf_fund_gifts").select("id,partner_id,giver,amount_cents,gift_date,note,thanked_at").in("partner_id", ids).order("gift_date", { ascending: false }));
+  const cards = useQuery<GiftCard[]>(`giftcards:${ik}`, (sb) => sb.from("pf_gift_cards").select("*").in("partner_id", ids).order("given_on", { ascending: false }));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
   const [editing, setEditing] = useState(false);
   const [search, setSearch] = useState<null | "member" | "merge">(null);
@@ -45,6 +47,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const [noteKind, setNoteKind] = useState("note");
   const [noteText, setNoteText] = useState("");
   const [giftForm, setGiftForm] = useState(false);
+  const [cardForm, setCardForm] = useState(false);
   const [pledgeForm, setPledgeForm] = useState(false);
   const [openMonth, setOpenMonth] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -53,7 +56,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   if (p.data === null && !p.error) return <p className="muted">Loading…</p>;
   if (!P) return <div className="card" style={{ padding: 16 }}>Couldn&apos;t find this partner. <Link href="/partners/">Back to Partners</Link></div>;
 
-  const reloadAll = () => { p.reload(); pledges.reload(); gifts.reload(); notes.reload(); tasks.reload(); baby.reload(); };
+  const reloadAll = () => { p.reload(); pledges.reload(); gifts.reload(); notes.reload(); tasks.reload(); baby.reload(); cards.reload(); };
   async function patch(row: Partial<Partner>) {
     const { error } = await supabase().from("pf_partners").update(row).eq("id", P!.id);
     if (error) return toast(error.message);
@@ -358,6 +361,16 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
           ))}
         </div>
       )}
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div><b>🎁 Gift cards</b><div className="sub">Not counted as support</div></div>
+          <button className="btn ghost sm" onClick={() => setCardForm(!cardForm)}>{cardForm ? "Close" : "Log a gift card"}</button>
+        </div>
+        {cardForm && <div className="li"><GiftCardForm partner={{ id: P.id, name: pname(P) }} onDone={(saved) => { setCardForm(false); if (saved) cards.reload(); }} /></div>}
+        {(cards.data ?? []).map((c) => <GiftCardRow key={c.id} c={c} showGiver={many} onChange={() => { cards.reload(); p.reload(); }} />)}
+        {cards.data && !cards.data.length && !cardForm && <div className="li muted small">No gift cards from them yet.</div>}
+      </div>
 
       <div className="btn-row" style={{ flexWrap: "wrap" }}>
         {toggles.map(([k, l]) => <button key={k} className={`btn sm ${P[k] ? "pri" : ""}`} onClick={() => patch({ [k]: !P[k] } as Partial<Partner>)}>{P[k] ? "✓ " : ""}{l}</button>)}
