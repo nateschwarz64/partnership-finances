@@ -11,7 +11,7 @@ import { refreshAll, toast } from "@/lib/data";
 import { coverFrom, planClose, round5Down, round5Up, type Move, type Slack } from "@/lib/moves";
 import { fundPace, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
-import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
+import { GiftCardHint, GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, PersonalLines, type PersonalBalance } from "@/components/Personal";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
@@ -145,6 +145,7 @@ export default function Budget() {
         {paces.map(({ f, p }) => <Fragment key={f.fund_id}><FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
           onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
+          {giftCards.data && <GiftCardHint cards={giftCards.data} slug={f.slug} />}
           {/* Personal money lives inside its parent's card (Fun), but each line keeps its own amount and rollover. */}
           {personal.some((x) => x.parent_id === f.fund_id) && <PersonalLines funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
         </FundCard></Fragment>)}

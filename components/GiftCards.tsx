@@ -185,3 +185,22 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
     </div>
   );
 }
+
+// Which budget funds each kind of gift card can pay for (by fund slug). "Use anywhere" cards show on the everyday funds.
+const FUNDS_FOR_KIND: Record<string, string[]> = {
+  grocery: ["food"], restaurant: ["food"], coffee: ["food"],
+  online: ["shop"], store: ["shop"], fun: ["fun"], anywhere: ["food", "shop"],
+};
+export const cardsForFund = (cards: GiftCard[], slug: string) => cards.filter((c) => !c.used_up_on && (FUNDS_FOR_KIND[kindOf(c)] ?? []).includes(slug));
+
+// On a fund's Budget card: the gift cards that could pay for this kind of spending, so you reach for them first.
+export function GiftCardHint({ cards, slug }: { cards: GiftCard[]; slug: string }) {
+  const mine = cardsForFund(cards, slug);
+  if (!mine.length) return null;
+  const total = mine.reduce((t, c) => t + leftOn(c), 0);
+  return (
+    <Link href="/partners/gift-cards/" className="small" style={{ display: "block", color: "inherit", background: "var(--gry-s)", borderRadius: 8, padding: "6px 10px" }}>
+      🎁 <b>{money(total)}</b> in gift cards you can use here: {mine.map((c) => `${c.store}${c.last4 ? ` ••${c.last4}` : ""} ${money(leftOn(c), true)}`).join(" · ")}
+    </Link>
+  );
+}
