@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useQuery } from "@/lib/data";
-import { shortDate } from "@/lib/format";
+import { toast, useQuery } from "@/lib/data";
+import { supabase } from "@/lib/supabase";
+import { localToday, shortDate } from "@/lib/format";
 import { SnapReceipt } from "@/components/Receipts";
 import { Overview } from "@/components/Overview";
 import { Icon } from "@/components/Icon";
 
 type Counts = { to_sort: number; review: number; thank: number; flagged: number };
-type Latest = { id: string; name: string; last: string }[];
+// last = newest purchase; upto = the later of that and the day the account was last brought in.
+type Latest = { id: string; name: string; last: string; upto: string }[];
 
 // Days from a YYYY-MM-DD date to today.
 const daysAgo = (d: string) => Math.floor((Date.now() - new Date(`${d}T12:00:00`).getTime()) / 86400000);
@@ -27,17 +29,26 @@ export default function Home() {
   });
   // Newest purchase date per account (accounts that have never had any are left out).
   const latest = useQuery<Latest>("home_latest", async (sb) => {
-    const a = await sb.from("pf_accounts").select("id,name").is("archived_at", null).order("sort");
+    const a = await sb.from("pf_accounts").select("id,name,synced_on").is("archived_at", null).order("sort");
     if (a.error) return { data: null, error: a.error };
-    const rows = await Promise.all(((a.data ?? []) as { id: string; name: string }[]).map((x) =>
+    const rows = await Promise.all(((a.data ?? []) as { id: string; name: string; synced_on: string | null }[]).map((x) =>
       sb.from("pf_transactions").select("tx_date").eq("account_id", x.id).order("tx_date", { ascending: false }).limit(1)
-        .then((r: { data: { tx_date: string }[] | null }) => ({ id: x.id, name: x.name, last: r.data?.[0]?.tx_date ?? "" }))));
+        .then((r: { data: { tx_date: string }[] | null }) => {
+          const last = r.data?.[0]?.tx_date ?? "";
+          return { id: x.id, name: x.name, last, upto: x.synced_on && x.synced_on > last ? x.synced_on : last };
+        })));
     return { data: rows.filter((r) => r.last), error: null };
   });
-  const behind = (latest.data ?? []).filter((r) => daysAgo(r.last) >= STALE_DAYS).sort((a, b) => a.last.localeCompare(b.last));
+  const behind = (latest.data ?? []).filter((r) => daysAgo(r.upto) >= STALE_DAYS).sort((a, b) => a.upto.localeCompare(b.upto));
+  // For an account that simply had no purchases lately.
+  async function markUpToDate(id: string) {
+    const { error } = await supabase().from("pf_accounts").update({ synced_on: localToday() }).eq("id", id);
+    if (error) return toast(error.message);
+    latest.reload();
+  }
   type Step = { t: string; s: string; h: string; icon: string; tile: string };
   const steps = [
-    behind.length ? { t: `Bring in purchases since ${shortDate(behind[0].last)}`, s: `Download from ${behind.map((b) => b.name).join(", ")}, from the date shown below to today.`, h: "/budget/import/", icon: "download", tile: "b-euc" } : null,
+    behind.length ? { t: `Bring in purchases since ${shortDate(behind[0].upto)}`, s: `Download from ${behind.map((b) => b.name).join(", ")}, from the Get date below to today.`, h: "/budget/import/", icon: "download", tile: "b-euc" } : null,
     c.data?.to_sort ? { t: `Sort ${c.data.to_sort} purchases`, s: "Tap to confirm the guesses or pick a fund.", h: "/budget/sort/", icon: "sort", tile: "b-blush" } : null,
     c.data?.thank ? { t: `Send ${c.data.thank} thank-you${c.data.thank === 1 ? "" : "s"} for baby gifts`, s: "Gifts for her savings that haven't been thanked yet.", h: "/budget/held/", icon: "heart", tile: "b-lav" } : null,
     c.data?.flagged ? { t: `Look at ${c.data.flagged} flagged purchase${c.data.flagged === 1 ? "" : "s"}`, s: "Ones you marked to come back to.", h: "/budget/purchases/?flagged=1", icon: "flag", tile: "b-butter" } : null,
@@ -82,18 +93,19 @@ export default function Home() {
       {latest.data && latest.data.length > 0 && (
         <section className="card no-print" style={{ padding: "14px 16px 6px", display: "grid", gap: 4 }}>
           <h2>Latest purchases</h2>
-          <p className="small muted">For each account, download from the date shown to today. Starting on that same day is fine: anything already here is skipped.</p>
+          <p className="small muted">The date on the right is the newest purchase in the app. A download counts the account as up to date through the day you bring it in, even if nothing new showed up. Quiet account? Tap Nothing new.</p>
           <div className="row-list">
             {latest.data.map((r) => {
-              const old = daysAgo(r.last) >= STALE_DAYS;
+              const old = daysAgo(r.upto) >= STALE_DAYS;
               return (
                 <div key={r.id} className="li" style={{ padding: "10px 0" }}>
                   <div className="grow">
                     <div className="t">{r.name}</div>
                     {old
-                      ? <div className="small" style={{ fontWeight: 700, color: "var(--amb)" }}>Get {shortDate(r.last)} to today</div>
-                      : <div className="small" style={{ fontWeight: 700, color: "var(--grn)", display: "flex", alignItems: "center", gap: 4 }}><Icon name="check" size="sm" />Up to date</div>}
+                      ? <div className="small" style={{ fontWeight: 700, color: "var(--amb)" }}>Get {shortDate(r.upto)} to today</div>
+                      : <div className="small" style={{ fontWeight: 700, color: "var(--grn)", display: "flex", alignItems: "center", gap: 4 }}><Icon name="check" size="sm" />Up to date{r.upto > r.last ? ` · checked ${shortDate(r.upto)}` : ""}</div>}
                   </div>
+                  {old && <button className="btn ghost sm" onClick={() => markUpToDate(r.id)}>Nothing new</button>}
                   <span className="small muted" style={{ fontWeight: 600 }}>{shortDate(r.last)}</span>
                 </div>
               );
