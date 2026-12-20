@@ -165,7 +165,7 @@ export default function Partners() {
   return (
     <>
       <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
-        <div className="btn-row"><Link href="/partners/gift-cards/" className="btn">🎁 Gift card</Link><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
+        <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
 
       <div className="card row-list">
         <div className="li"><b>Your monthly money</b></div>
