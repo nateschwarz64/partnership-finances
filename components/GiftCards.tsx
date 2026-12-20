@@ -10,8 +10,23 @@ import { GiverPicker } from "@/components/GiverPicker";
 // A gift card a partner gave us. Thank-yous and "did we use it?" only: it isn't support or budget money.
 export type GiftCard = {
   id: string; partner_id: string | null; giver: string; store: string; amount_cents: number; given_on: string;
-  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null;
+  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null; left_cents: number | null;
 };
+// What's still on a card: the full amount until some is spent.
+export const leftOn = (c: GiftCard) => (c.used_up_on ? 0 : c.left_cents ?? c.amount_cents);
+const partly = (c: GiftCard) => !c.used_up_on && c.left_cents != null && c.left_cents < c.amount_cents;
+
+// "Spent some": ask how much, take it off what's left, and mark the card used once it hits zero.
+async function spendSome(c: GiftCard, onChange: () => void) {
+  const v = window.prompt(`How much did you spend from the ${c.store} card? (${money(leftOn(c))} left)`);
+  if (v === null) return;
+  const cents = Math.round(parseFloat(v.replace(/[$,]/g, "")) * 100);
+  if (!(cents > 0)) return toast("Type the amount you spent, e.g. 12.50");
+  const left = Math.max(0, leftOn(c) - cents);
+  const { error } = await supabase().from("pf_gift_cards").update({ left_cents: left, used_up_on: left === 0 ? today() : null }).eq("id", c.id);
+  if (error) return toast(error.message);
+  toast(left === 0 ? `${c.store} card used up 🎉` : `${money(left)} left on the ${c.store} card`); onChange(); refreshAll();
+}
 export const OCCASIONS = ["Christmas", "Birthday", "For the baby", "Thank you", "Just because"];
 const STORES = ["Amazon", "Target", "Walmart", "Starbucks", "Costco", "Visa"];
 
@@ -77,11 +92,12 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center", opacity: c.used_up_on ? 0.7 : 1 }}>
       <span style={{ fontSize: 22 }}>🎁</span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="t">{money(c.amount_cents)} · {c.store}{showGiver ? <> from {c.partner_id ? <Link href={`/partners/p/?id=${c.partner_id}`}>{c.giver}</Link> : c.giver}</> : ""}</div>
+        <div className="t">{partly(c) ? `${money(leftOn(c))} left of ${money(c.amount_cents)}` : money(c.amount_cents)} · {c.store}{showGiver ? <> from {c.partner_id ? <Link href={`/partners/p/?id=${c.partner_id}`}>{c.giver}</Link> : c.giver}</> : ""}</div>
         <div className="sub">{shortDate(c.given_on)} {c.given_on.slice(0, 4)}{c.occasion ? ` · ${c.occasion}` : ""}{c.note ? ` · ${c.note}` : ""}{c.used_up_on ? ` · used ${shortDate(c.used_up_on)}` : ""}</div>
         <div className="btn-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
           <button className={`btn sm ${c.thanked_at ? "ghost" : ""}`} onClick={() => set({ thanked_at: c.thanked_at ? null : today() }, !c.thanked_at)}>{c.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>
-          <button className={`btn sm ${c.used_up_on ? "ghost" : ""}`} onClick={() => set({ used_up_on: c.used_up_on ? null : today() })}>{c.used_up_on ? "✓ Used up" : "Used it up"}</button>
+          {!c.used_up_on && <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>}
+          <button className={`btn sm ${c.used_up_on ? "ghost" : ""}`} onClick={() => set(c.used_up_on ? { used_up_on: null, left_cents: c.left_cents === 0 ? null : c.left_cents } : { used_up_on: today() })}>{c.used_up_on ? "✓ Used up" : "Used it up"}</button>
           <span className="grow" />
           <button className="btn ghost sm" aria-label="Remove" onClick={remove}>✕</button>
         </div>
@@ -94,7 +110,7 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
 export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChange: () => void }) {
   const [adding, setAdding] = useState(false);
   const unused = cards.filter((c) => !c.used_up_on);
-  const total = unused.reduce((t, c) => t + c.amount_cents, 0);
+  const total = unused.reduce((t, c) => t + leftOn(c), 0);
   async function usedUp(c: GiftCard) {
     const { error } = await supabase().from("pf_gift_cards").update({ used_up_on: today() }).eq("id", c.id);
     if (error) return toast(error.message);
@@ -109,9 +125,10 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
       {adding && <div className="li"><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) onChange(); }} /></div>}
       {unused.map((c) => (
         <div key={c.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(c.amount_cents)} · {c.store}</div>
+          <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(leftOn(c))}{partly(c) ? ` left of ${money(c.amount_cents)}` : ""} · {c.store}</div>
             <div className="sub">from {c.giver} · {shortDate(c.given_on)}{c.note ? ` · ${c.note}` : ""}</div></div>
-          <button className="btn sm" onClick={() => usedUp(c)}>Used it up</button>
+          <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>
+          <button className="btn ghost sm" onClick={() => usedUp(c)}>Used it up</button>
         </div>
       ))}
       <Link href="/partners/gift-cards/" className="li muted small">All gift cards and thank-yous ›</Link>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@/lib/data";
 import { money } from "@/lib/format";
-import { GiftCardForm, GiftCardRow, type GiftCard } from "@/components/GiftCards";
+import { GiftCardForm, GiftCardRow, leftOn, type GiftCard } from "@/components/GiftCards";
 
 // Every gift card partners have given: log new ones, thank the giver, and remember to use them.
 export default function GiftCards() {
@@ -22,7 +22,7 @@ export default function GiftCards() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>🎁 Gift cards</h1>
-        <p className="muted">{unused.length ? `${money(unused.reduce((t, c) => t + c.amount_cents, 0), true)} on ${unused.length} card${unused.length === 1 ? "" : "s"} still to use` : "None waiting to be used"}{thisYear ? ` · ${money(thisYear, true)} given this year` : ""}</p>
+        <p className="muted">{unused.length ? `${money(unused.reduce((t, c) => t + leftOn(c), 0), true)} on ${unused.length} card${unused.length === 1 ? "" : "s"} still to use` : "None waiting to be used"}{thisYear ? ` · ${money(thisYear, true)} given this year` : ""}</p>
       </div><div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Log a gift card"}</button></div></div>
 
       {adding && <div className="card" style={{ padding: 14 }}><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) cards.reload(); }} /></div>}
