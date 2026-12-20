@@ -162,6 +162,19 @@ export default function Budget() {
       {personal.length > 0 && <PersonalCard funds={personal} balances={personalBal.data ?? []} month={month} current={current} />}
 
       <h3 style={{ marginTop: 6 }}>🐷 Savings</h3>
+      {(() => {
+        const mine = (all.data ?? []).filter((x) => x.month === month);
+        const save = mine.filter((x) => x.slug === "save");
+        const moved = save.reduce((t, x) => t + x.spent_cents, 0);
+        const planned = save.reduce((t, x) => t + x.budget_cents, 0);
+        const setAside = mine.filter((x) => goals.some((g) => g.id === x.fund_id)).reduce((t, x) => t + x.budget_cents, 0);
+        return (
+          <div className="card" style={{ padding: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 140 }}><div className="small muted">{current ? "Moved to savings so far" : "Moved to savings"}</div><b className="num" style={{ fontSize: 18 }}>{money(moved, true)}</b>{planned > 0 && <span className="small muted"> of {money(planned, true)} planned</span>}</div>
+            <div style={{ flex: 1, minWidth: 140 }}><div className="small muted">Set aside for saving goals</div><b className="num" style={{ fontSize: 18 }}>{money(setAside, true)}</b></div>
+          </div>
+        );
+      })()}
       {paces.filter(({ f }) => f.slug === "save").map(({ f, p }) => (
         <div key={f.fund_id} style={{ display: "grid", gap: 6 }}>
           <div className="small muted">Long-term savings and investments</div>
