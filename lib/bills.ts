@@ -1,5 +1,5 @@
 export type Freq = "monthly" | "quarterly" | "semiannual" | "yearly";
-export type Bill = { id: string; name: string; payee_key: string | null; amount_cents: number; frequency: Freq; month_due: number | null; day_due: number | null; fund_id: string | null; category_id: string | null; autopay: boolean; parts?: BillPart[] };
+export type Bill = { id: string; name: string; payee_key: string | null; amount_cents: number; frequency: Freq; month_due: number | null; day_due: number | null; fund_id: string | null; category_id: string | null; autopay: boolean; parts?: BillPart[]; paused_at?: string | null };
 export type BillPart = { label: string; amount_cents: number };
 export type BillLine = { payee_key: string; amount_cents: number; tx_date: string };
 export type Due = { bill: Bill; day: number; date: string; paid: BillLine | null; state: "paid" | "late" | "soon" | "later" };
@@ -22,7 +22,7 @@ export const billWindow = (month: string, addMonths: (m: string, n: number) => s
 export function billsDue(bills: Bill[], lines: BillLine[], month: string): Due[] {
   const days = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
   const used = new Set<BillLine>();
-  return bills.filter((b) => dueIn(b, month)).map((b) => {
+  return bills.filter((b) => !b.paused_at && dueIn(b, month)).map((b) => {
     const day = Math.min(b.day_due ?? 1, days);
     const date = `${month.slice(0, 8)}${String(day).padStart(2, "0")}`;
     const paid = lines.find((l) => !used.has(l) && b.payee_key && l.payee_key === b.payee_key

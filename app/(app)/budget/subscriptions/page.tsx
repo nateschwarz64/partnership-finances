@@ -26,7 +26,9 @@ export default function Subscriptions() {
 
   const fund = funds.data?.find((f) => f.slug === "subs");
   const lines = (cats.data ?? []).filter((c) => c.fund_id === fund?.id).sort((a, b) => (ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99));
-  const mine = (bills.data ?? []).filter((b) => fund && b.fund_id === fund.id);
+  const all = (bills.data ?? []).filter((b) => fund && b.fund_id === fund.id);
+  const mine = all.filter((b) => !b.paused_at);
+  const off = all.filter((b) => b.paused_at);
   const today = todayIso();
   const total = mine.reduce((s, b) => s + monthlyShare(b), 0);
   const reload = () => { bills.reload(); sugg.reload(); funds.reload(); };
@@ -49,6 +51,12 @@ export default function Subscriptions() {
     const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", d.id);
     if (error) return toast(error.message);
     setEdit(null); reload();
+  }
+  async function setPaused(d: Draft, paused: boolean) {
+    if (!d.id) return;
+    const { error } = await supabase().from("pf_bills").update({ paused_at: paused ? new Date().toISOString() : null }).eq("id", d.id);
+    if (error) return toast(error.message);
+    toast(paused ? `${d.name} is off. It no longer counts toward the budget.` : `${d.name} is back on`); setEdit(null); reload();
   }
   async function skip(s: Suggestion) {
     const { error } = await supabase().from("pf_sub_skips").insert({ payee_key: s.payee_key });
@@ -96,6 +104,18 @@ export default function Subscriptions() {
         );
       })}
 
+      {off.length > 0 && (
+        <div className="card row-list">
+          <div style={{ padding: "10px 14px 4px" }}><b>Turned off for now</b><div className="small muted">Not counted in the monthly amount. Turn one back on when you start it again.</div></div>
+          {off.map((b) => (
+            <div key={b.id} className="li" style={{ opacity: 0.8 }}>
+              <div className="grow"><div className="t">{b.name}</div><div className="sub">{money(b.amount_cents)} · {FREQ[b.frequency].toLowerCase()}</div></div>
+              <button className="btn sm" onClick={() => setPaused(b, false)}>Turn on</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {!!sugg.data?.length && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 10 }}>
           <b>Found in your purchases</b>
@@ -135,7 +155,7 @@ export default function Subscriptions() {
               )}
               <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={edit.autopay ?? true} onChange={(e) => setEdit({ ...edit, autopay: e.target.checked })} /> Renews on its own</label>
             </div>
-            <footer>{edit.id && <button className="btn" style={{ marginRight: "auto" }} onClick={() => remove(edit)}>Cancelled</button>}<button className="btn" onClick={() => setEdit(null)}>Close</button><button className="btn pri" onClick={() => save(edit)}>Save</button></footer>
+            <footer>{edit.id && <button className="btn" style={{ marginRight: "auto" }} onClick={() => remove(edit)}>Cancelled</button>}{edit.id && <button className="btn" onClick={() => setPaused(edit, !edit.paused_at)}>{edit.paused_at ? "Turn on" : "Turn off for now"}</button>}<button className="btn pri" onClick={() => save(edit)}>Save</button></footer>
           </div>
         </div>
       )}
