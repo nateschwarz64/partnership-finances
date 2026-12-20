@@ -10,7 +10,7 @@ type Acct = { id: string; name: string; kind: string; balance_cents: number | nu
 type Household = { household_size: number | null; household_notes: string | null; support_goal_cents: number };
 const KIND_LABEL = { salary: "Salary", housing_allowance: "Housing allowance", other: "Other" };
 // Funds whose categories matter in a benefits interview (shelter, utilities, insurance, medical, childcare).
-const DETAIL_FUNDS = ["house", "health", "insur", "baby"];
+const DETAIL_FUNDS = ["house", "health", "insur"];
 
 // Our finances at a glance, shown on Home: to talk through our money with someone else, and to save as a PDF to share.
 export function Overview() {
