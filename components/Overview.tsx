@@ -12,8 +12,8 @@ const KIND_LABEL = { salary: "Salary", housing_allowance: "Housing allowance", o
 // Funds whose categories matter in a benefits interview (shelter, utilities, insurance, medical, childcare).
 const DETAIL_FUNDS = ["house", "health", "insur", "baby"];
 
-// One page to talk through our money with someone else, and to save as a PDF to share.
-export default function Overview() {
+// Our finances at a glance, shown on Home: to talk through our money with someone else, and to save as a PDF to share.
+export function Overview() {
   const thisMonth = monthKey();
   const from = addMonths(thisMonth, -3), to = addMonths(thisMonth, -1);
   const [editing, setEditing] = useState(false);
@@ -77,9 +77,9 @@ export default function Overview() {
   }
 
   return (
-    <div className="overview">
+    <div className="overview" id="overview">
       <div className="page-head">
-        <div><h1>Our finances</h1><p className="muted">As of {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. Averages use {monthLabel(from)} to {monthLabel(to)}.</p></div>
+        <div><h2>Our finances</h2><p className="muted">As of {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. Averages use {monthLabel(from)} to {monthLabel(to)}.</p></div>
         <div className="btn-row no-print">
           <button className="btn" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
           <button className="btn pri" onClick={() => window.print()}>Save as PDF</button>
