@@ -1,5 +1,5 @@
 "use client";
-const COLORS = ["#0F7C6E", "#3CC2AE", "#F2B33D", "#E8684A", "#5B8DEF", "#B26ADB"];
+const COLORS = ["#F3CFC8", "#D5D0F0", "#C9E2D3", "#F3E4AE", "#E8A89C", "#A9A0E0"];
 
 // A short, quiet burst of confetti. Respects reduced-motion.
 export function Confetti() {

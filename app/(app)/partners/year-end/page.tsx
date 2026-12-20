@@ -63,7 +63,7 @@ export default function YearEnd() {
         <div className="btn-row no-print"><button className="btn ghost sm" onClick={() => setYear(year - 1)}>‹ {year - 1}</button>{year < thisYear && <button className="btn ghost sm" onClick={() => setYear(year + 1)}>{year + 1} ›</button>}</div>
       </div>
       <div style={{ height: 10, background: "var(--line, #e5e7eb)", borderRadius: 6, overflow: "hidden" }} className="no-print">
-        <div style={{ width: `${rows.length ? (100 * sent) / rows.length : 0}%`, height: "100%", background: "#18A08C", borderRadius: 6 }} /></div>
+        <div style={{ width: `${rows.length ? (100 * sent) / rows.length : 0}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
       <div className="btn-row no-print" style={{ flexWrap: "wrap" }}>
         <button className={`btn sm ${show === "todo" ? "pri" : ""}`} onClick={() => setShow("todo")}>Still to send ({rows.length - sent})</button>
         <button className={`btn sm ${show === "all" ? "pri" : ""}`} onClick={() => setShow("all")}>Everyone ({rows.length})</button>

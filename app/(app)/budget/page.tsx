@@ -17,7 +17,7 @@ type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: n
 
 type Pace = { state: "none" | "good" | "tight" | "over" | "done"; projected: number; billsLeft: number; billsLeftCount: number };
 const STATE: Record<Pace["state"], { fg: string; bg: string }> = {
-  good: { fg: "var(--grn)", bg: "var(--grn-s)" }, tight: { fg: "var(--acc)", bg: "var(--acc-s)" },
+  good: { fg: "var(--grn)", bg: "var(--grn-s)" }, tight: { fg: "var(--blu)", bg: "var(--blu-s)" },
   over: { fg: "var(--amb)", bg: "var(--amb-s)" }, done: { fg: "var(--grn)", bg: "var(--grn-s)" }, none: { fg: "var(--muted)", bg: "var(--gry-s)" },
 };
 const FIT_FG: Record<Fit["kind"], string> = { fits: "var(--grn)", over: "var(--amb)", under: "var(--blu)", new: "var(--muted)" };
@@ -126,16 +126,16 @@ export default function Budget() {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 18, color: "#fff", display: "grid", gap: 6, background: allGood ? "linear-gradient(135deg,#0F7C6E,#18A08C)" : "linear-gradient(135deg,#0F7C6E,#3E9C7E 55%,#C99A3A)" }}>
+      <div className={`block ${allGood ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
         <div style={{ opacity: 0.85, fontSize: 13 }}>{current ? `Day ${elapsed} of ${days}` : "How the month ended"}</div>
-        <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.15 }}>
+        <div style={{ fontFamily: "var(--font-head), var(--font-ui), sans-serif", letterSpacing: "-.02em", fontSize: 28, fontWeight: 800, lineHeight: 1.15 }}>
           {current ? (allGood ? "Every fund is on pace 🎉" : `Mostly on track · ${heading.length} ${heading.length === 1 ? "fund is" : "funds are"} running a little ahead`) : (allGood ? "Every fund stayed in budget 🎉" : `${onPace} of ${budgeted.length} funds stayed in budget`)}
         </div>
         <div style={{ opacity: 0.92, fontSize: 14 }}>
           {onPace} of {budgeted.length} on pace{heading.length ? ` · keep an eye on ${heading.map((x) => x.f.name).join(", ")}` : ""}
         </div>
         {current && billsToCome.length > 0 && (
-          <Link href="/budget/bills/" style={{ color: "#fff", fontSize: 13, opacity: 0.92, textDecoration: "underline" }}>
+          <Link href="/budget/bills/" style={{ color: "inherit", fontSize: 13, fontWeight: 600, textDecoration: "underline" }}>
             {billsToCome.length} {billsToCome.length === 1 ? "bill" : "bills"} still to come · {money(billsToCome.reduce((s, d) => s + d.bill.amount_cents, 0), true)} (already counted below)
           </Link>
         )}

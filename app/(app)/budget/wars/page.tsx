@@ -10,7 +10,7 @@ type Contender = { id: string; war_id: string; label: string; match: string };
 type Line = { payee_key: string; description: string; memo: string | null; amount_cents: number };
 type Period = "month" | "year" | "all";
 
-const COLORS = ["#0F7C6E", "#2459D6", "#B26A00", "#C8331F", "#7A3FC4", "#1E8A57"];
+const COLORS = ["var(--euc)", "var(--lav)", "var(--blush)", "var(--butter)"];
 
 // Friendly head-to-heads between stores: who got more visits (or money) this month / year.
 export default function Wars() {
@@ -97,7 +97,7 @@ export default function Wars() {
                 <div key={c.id} style={{ display: "grid", gridTemplateColumns: "34% 1fr auto", gap: 8, alignItems: "center" }} title={`${s.visits} visits · ${money(s.cents)}`}>
                   <b className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.label}</b>
                   <div style={{ background: "var(--gry-s)", borderRadius: 6, height: 22 }}>
-                    <div style={{ width: `${Math.max(val(s) ? 6 : 0, (val(s) / max) * 100)}%`, background: COLORS[i % COLORS.length], height: "100%", borderRadius: 6, color: "#fff", fontSize: 12, fontWeight: 700, padding: "2px 6px", whiteSpace: "nowrap" }}>{val(s) ? (by === "visits" ? s.visits : money(s.cents, true)) : ""}</div>
+                    <div style={{ width: `${Math.max(val(s) ? 6 : 0, (val(s) / max) * 100)}%`, background: COLORS[i % COLORS.length], height: "100%", borderRadius: 6, color: "var(--on-pastel)", fontSize: 12, fontWeight: 700, padding: "2px 6px", whiteSpace: "nowrap" }}>{val(s) ? (by === "visits" ? s.visits : money(s.cents, true)) : ""}</div>
                   </div>
                   {editing === w.id
                     ? <button className="btn ghost sm" aria-label={`Remove ${c.label}`} onClick={() => removeContender(c.id)}>✕</button>

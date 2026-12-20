@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       <main className="page">{children}</main>
       <nav className="bottom-nav">
-        {NAV.map((n) => <Link key={n.href} href={n.href} className={on(n.href) ? "on" : ""}><Icon name={n.icon} />{n.label}</Link>)}
+        {NAV.map((n) => <Link key={n.href} href={n.href} className={on(n.href) ? "on" : ""}><span className="nav-ico"><Icon name={n.icon} /></span>{n.label}</Link>)}
       </nav>
       <Toaster />
     </>
