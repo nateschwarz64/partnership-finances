@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey, shortDate } from "@/lib/format";
-import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
+import { billsDue, billWindow, type Bill, type BillLine, type Due } from "@/lib/bills";
 import { fundPace, type Pace } from "@/lib/pace";
 import type { Fund, FundMonth } from "@/lib/types";
 import type { GoalBalance } from "@/components/Goals";
@@ -20,6 +20,20 @@ const daysAgo = (d: string) => Math.floor((Date.now() - new Date(`${d}T12:00:00`
 const toCents = (s: string) => Math.round(parseFloat(s.replace(/[$,\s]/g, "") || "0") * 100);
 const sum = (xs: { cents: number }[]) => xs.reduce((t, x) => t + x.cents, 0);
 const PACE_TEXT: Record<Pace["state"], string> = { good: "On pace", tight: "Close, but on track", over: "Running a little ahead", done: "All used ✓", none: "" };
+
+// What to hold for an unpaid bill: the most of its saved amount, the last 3 payments and the same month last year
+// (so December's electric during the light show is held at last December's level). Fixed bills come out unchanged.
+function holdAmount(d: Due, past: BillLine[]): { cents: number; varies: boolean; why: string } {
+  const mine = past.filter((l) => l.payee_key === d.bill.payee_key).sort((a, b) => b.tx_date.localeCompare(a.tx_date));
+  const recent = mine.slice(0, 3).map((l) => -l.amount_cents);
+  const lastYear = new Date(`${d.date}T12:00:00`); lastYear.setFullYear(lastYear.getFullYear() - 1);
+  const ly = mine.filter((l) => Math.abs(Date.parse(`${l.tx_date}T12:00:00`) - lastYear.getTime()) <= 20 * 86400000).map((l) => -l.amount_cents);
+  const seen = [...recent, ...ly];
+  const varies = seen.length >= 2 && Math.max(...seen) - Math.min(...seen) > Math.max(500, 0.1 * Math.max(...seen));
+  const top = Math.max(d.bill.amount_cents, ...seen);
+  const why = ly.length && Math.max(...ly) === top ? "last year's bill this month" : "highest recent bill";
+  return { cents: varies ? top : d.bill.amount_cents, varies, why };
+}
 
 // Every dollar in checking and savings has a job: the card to pay off, what's left in each fund this month,
 // saving goals, personal money, money held for her. Only what's left after all of that is free for a one-off.
@@ -51,10 +65,19 @@ export default function Money() {
   const days = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
   const elapsed = new Date().getDate();
   const due = useMemo(() => billsDue(bills.data ?? [], lines.data ?? [], month), [bills.data, lines.data, month]);
+  // Bills that change month to month (utilities): hold the most it's likely to be until it's paid.
+  const keys = due.filter((d) => !d.paid && d.bill.payee_key).map((d) => d.bill.payee_key!).sort();
+  const past = useQuery<BillLine[]>(`bill_past:${keys.join(",")}`, (sb) => keys.length
+    ? sb.from("pf_transactions").select("payee_key,amount_cents,tx_date").in("payee_key", keys).lt("amount_cents", 0).is("split_of", null).is("duplicate_of", null).gte("tx_date", addMonths(month, -13))
+    : Promise.resolve({ data: [], error: null }));
+  const holdFor = (d: Due) => holdAmount(d, past.data ?? []);
   const list = funds.data ?? [];
   const fundById = new Map(list.map((f) => [f.id, f]));
   const own = list.filter((f) => f.saving || f.personal || f.slug === "subs");
-  const cushion = settings.data?.cushion_cents ?? 0;
+  // The emergency cushion is 6 months of everyday spending (not savings set-asides) unless they set their own amount.
+  const monthSpend = (fm.data ?? []).filter((f) => f.slug !== "save" && !list.find((x) => x.id === f.fund_id)?.saving).reduce((t, f) => t + f.budget_cents, 0);
+  const cushionSet = settings.data?.cushion_cents ?? 0;
+  const cushion = cushionSet || 6 * monthSpend;
 
   const all = accts.data ?? [];
   const checking = all.filter((a) => a.kind === "checking");
@@ -66,11 +89,14 @@ export default function Money() {
   const cardJobs: Job[] = cards.map((a) => ({ key: a.account_id, icon: "💳", name: a.name, cents: a.today_cents!, note: "Already spent, so it comes first" }));
   const fundJobs: Job[] = (fm.data ?? []).filter((f) => !own.some((o) => o.id === f.fund_id)).map((f) => {
     const p = fundPace(f, due, true, elapsed, days);
-    // Keep what's left of the budget; if the fund is running ahead, keep what it's likely to need.
-    const cents = Math.max(0, f.budget_cents - f.spent_cents, p.projected - f.spent_cents);
+    const varying = due.filter((d) => d.bill.fund_id === f.fund_id && !d.paid).map((d) => ({ d, hold: holdFor(d) })).filter((x) => x.hold.varies);
+    const extra = varying.reduce((t, x) => t + Math.max(0, x.hold.cents - x.d.bill.amount_cents), 0);
+    // Keep what's left of the budget; if the fund is running ahead (or a bill may run high), keep what it's likely to need.
+    const cents = Math.max(0, f.budget_cents - f.spent_cents, p.projected + extra - f.spent_cents);
     const save = f.slug === "save";
     const note = [save ? "Still to move to savings" : `${money(Math.max(0, f.budget_cents - f.spent_cents), true)} left of ${money(f.budget_cents, true)}`,
       p.billsLeftCount ? `includes ${p.billsLeftCount} ${p.billsLeftCount === 1 ? "bill" : "bills"} still due (${money(p.billsLeft, true)})` : "",
+      ...varying.map((x) => `${x.d.bill.name}: about ${money(x.hold.cents, true)} held until it's paid (it changes; ${x.hold.why})`),
       p.state === "over" && p.projected > f.budget_cents ? `likely needs about ${money(p.projected - Math.max(f.budget_cents, f.spent_cents), true)} more` : ""].filter(Boolean).join(" · ");
     return { key: f.fund_id, icon: f.icon ?? "•", name: f.name, cents, note, badge: !save && p.state !== "none" ? { text: PACE_TEXT[p.state], tone: p.state === "over" ? "watch" : "good" } : undefined } as Job;
   }).filter((j) => j.cents > 0);
@@ -100,6 +126,8 @@ export default function Money() {
   const savingsGroups: [string, Job[]][] = [["Saving up", keptIn("savings")]];
   const checkingJobs = checkingGroups.reduce((t, [, js]) => t + sum(js), 0);
   const savingsJobs = savingsGroups.reduce((t, [, js]) => t + sum(js), 0) + cushion;
+  // Savings fills its goals first, then the cushion; a cushion still being built isn't "short", just growing.
+  const cushionHave = Math.max(0, Math.min(cushion, total(savings) - (savingsJobs - cushion)));
   const free = { checking: total(checking) - checkingJobs, savings: total(savings) - savingsJobs };
 
   const missing = [...checking, ...savings, ...all.filter((a) => a.kind === "card")].filter((a) => a.typed_cents === null);
@@ -109,21 +137,23 @@ export default function Money() {
   // "Can we do this?": only money with no job counts.
   const want = toCents(amt);
   const other: Where = from === "checking" ? "savings" : "checking";
-  const label = what.trim() ? what.trim() : "this";
+  const label = what.trim();
+  const Where = (w: Where) => w[0].toUpperCase() + w.slice(1);
   const answer = (() => {
     if (want <= 0) return null;
     const f = free[from], o = Math.max(0, free[other]);
-    if (want <= f) return { ok: true, head: `Yes, you can do ${label} ✓`, sub: `Every fund, goal${from === "savings" ? " and the emergency cushion" : ""} stays whole. ${money(f - want, true)} in ${from} still has no job afterward.` };
+    if (want <= f) return { ok: true, head: `${label ? `${label}: yes` : "Yes"}, that fits ✓`, sub: `Every fund, goal${from === "savings" ? " and the emergency cushion" : ""} stays whole. ${money(f - want, true)} in ${from} still has no job afterward.` };
     const short = want - Math.max(0, f);
     const dips = from === "savings"
-      ? (short <= cushion ? `the emergency cushion (${money(short, true)})` : `the emergency cushion${keptIn("savings").length ? " and saving goals" : ""}`)
+      ? (short <= cushionHave ? `the emergency cushion you're building (${money(short, true)})` : `the emergency cushion${keptIn("savings").length ? " and saving goals" : ""}`)
       : "money already set aside for this month's funds, bills and goals";
     const tips = [
-      o >= want ? `${other[0].toUpperCase() + other.slice(1)} has ${money(o, true)} with no job, enough for all of it.`
+      o >= want ? `${Where(other)} has ${money(o, true)} with no job, enough for all of it.`
         : f > 0 && o >= short ? `Or split it: ${money(f, true)} from ${from} and ${money(short, true)} from ${other}.` : "",
       "If a payday is coming, check again after it lands.",
     ].filter(Boolean);
-    return { ok: false, head: `Not without dipping into ${dips}`, sub: `${from[0].toUpperCase() + from.slice(1)} has ${money(Math.max(0, f), true)} with no job, ${money(short, true)} less than ${label}. ${tips.join(" ")}` };
+    const have = f < 0 ? `${Where(from)} is already ${money(-f, true)} short of its jobs, so nothing is free right now.` : `${Where(from)} has ${money(f, true)} with no job, ${money(short, true)} less than that.`;
+    return { ok: false, head: `${label ? `${label}: not` : "Not"} without dipping into ${dips}`, sub: `${have} ${tips.join(" ")}` };
   })();
 
   async function moveTo(f: Fund, w: Where) {
@@ -136,7 +166,6 @@ export default function Money() {
     if (error) return toast(error.message);
     setCushionEdit(null); settings.reload();
   }
-  const threeMonths = 3 * (fm.data ?? []).reduce((t, f) => t + f.budget_cents, 0);
 
   const jobRow = (j: Job, where?: Where) => (
     <div key={j.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
@@ -177,12 +206,15 @@ export default function Money() {
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
               <span style={{ fontSize: 20, width: 26, textAlign: "center" }}>🛟</span>
               <div style={{ flex: 1 }}>
-                {cushionEdit === null ? <div className="small muted">{cushion ? "For real emergencies only" : "Not set yet: how much should always stay in savings?"} <button className="btn ghost sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setCushionEdit(cushion ? String(cushion / 100) : "")}>{cushion ? "Change" : "Set it"}</button></div>
+                {cushionEdit === null ? <div style={{ display: "grid", gap: 4 }}>
+                    <div className="small muted">{cushionSet ? "Your own amount" : `6 months of our spending (${money(monthSpend, true)} a month), in case of a job loss`} · {cushionHave >= cushion ? "Full ✓" : `building up: ${money(cushionHave, true)} so far, ${money(cushion - cushionHave, true)} to go`} <button className="btn ghost sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setCushionEdit(String(Math.round(cushion / 100)))}>Change</button></div>
+                    {cushion > 0 && <div style={{ height: 8, borderRadius: 4, background: "var(--gry-s)" }}><div style={{ width: `${Math.min(100, (100 * cushionHave) / cushion)}%`, height: "100%", borderRadius: 4, background: "var(--grn)" }} /></div>}
+                  </div>
                   : <div style={{ display: "grid", gap: 6 }}>
                       <input className="input num" inputMode="decimal" autoFocus placeholder="$0" value={cushionEdit} onChange={(e) => setCushionEdit(e.target.value)} />
                       <div className="btn-row">
                         <button className="btn pri sm" onClick={() => saveCushion(toCents(cushionEdit))}>Save</button>
-                        {threeMonths > 0 && <button className="btn sm" onClick={() => setCushionEdit(String(Math.round(threeMonths / 100)))}>3 months of our budget ({money(threeMonths, true)})</button>}
+                        {cushionSet > 0 && <button className="btn sm" onClick={() => saveCushion(0)}>Back to 6 months of spending</button>}
                         <button className="btn ghost sm" onClick={() => setCushionEdit(null)}>Cancel</button>
                       </div>
                     </div>}
@@ -192,7 +224,9 @@ export default function Money() {
           </div>
         )}
         <div style={{ borderTop: "2px solid var(--ink)", paddingTop: 10, display: "grid", gap: 6 }}>
-          {f >= 0 ? (
+          {w === "savings" && f < 0 && total(accts) >= jobsTotal - cushion ? (
+            <div><b>Nothing free yet: savings is building the cushion</b><div className="small muted">{money(cushion - cushionHave, true)} to go. Until it&apos;s full, every savings dollar has a job.</div></div>
+          ) : f >= 0 ? (
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 180 }}><b>{money(f, true)} hasn&apos;t been given a job yet</b><div className="small muted">Every job above is covered. This isn&apos;t extra for any fund to spend.</div></div>
               {f >= 500 && <button className="btn sm" onClick={() => setAssign(w)}>Give it a job</button>}
