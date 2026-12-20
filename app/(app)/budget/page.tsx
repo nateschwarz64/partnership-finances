@@ -13,7 +13,7 @@ import { fundPace, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
-import { PersonalCard, type PersonalBalance } from "@/components/Personal";
+import { PersonalCard, PersonalLines, type PersonalBalance } from "@/components/Personal";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
 type MoveRow = { id: string; from_fund: string | null; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
@@ -144,10 +144,10 @@ export default function Budget() {
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
         {paces.map(({ f, p }) => <Fragment key={f.fund_id}><FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
-          onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />
-          {/* Personal money is shown right under its parent (Fun), but each line keeps its own amount and rollover. */}
-          {personal.some((x) => x.parent_id === f.fund_id) && <PersonalCard parent={fundById.get(f.fund_id)} funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
-        </Fragment>)}
+          onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
+          {/* Personal money lives inside its parent's card (Fun), but each line keeps its own amount and rollover. */}
+          {personal.some((x) => x.parent_id === f.fund_id) && <PersonalLines funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
+        </FundCard></Fragment>)}
       </div>
 
       {personal.some((x) => !x.parent_id) && <PersonalCard funds={personal.filter((x) => !x.parent_id)} balances={personalBal.data ?? []} month={month} current={current} />}
@@ -229,7 +229,7 @@ export default function Budget() {
   );
 }
 
-function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover }: { f: FundMonth; p: Pace; fit: Fit; pacePct: number; current: boolean; spare: number; need: number; onMove: () => void; onCover: () => void }) {
+function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover, children }: { f: FundMonth; p: Pace; fit: Fit; pacePct: number; current: boolean; spare: number; need: number; onMove: () => void; onCover: () => void; children?: React.ReactNode }) {
   const b = f.budget_cents;
   const st = STATE[p.state];
   const spentPct = b ? Math.min(100, (100 * f.spent_cents) / b) : 0;
@@ -272,6 +272,7 @@ function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover }:
           {fit.kind === "over" ? "This budget usually runs a bit short" : "This budget is usually more than you need"}: {fit.text.split(" · ")[0].toLowerCase()}{fit.suggest !== null ? `, a typical month is ${money(fit.suggest, true)}` : ""}.
         </div>
       )}
+      {children}
     </div>
   );
 }

@@ -8,6 +8,18 @@ import type { Fund } from "@/lib/types";
 
 export type PersonalBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
+// Personal lines shown inside their parent fund's card (Fun): same lines, no card of their own.
+export function PersonalLines({ funds, balances, month, current }: { funds: Fund[]; balances: PersonalBalance[]; month: string; current: boolean }) {
+  const [editing, setEditing] = useState<Fund | null>(null);
+  return (
+    <div style={{ display: "grid", gap: 10, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+      <div className="small muted">Personal money: the same amount each month, and what&apos;s left stays with that person.</div>
+      {funds.map((f) => <PersonalLine key={f.id} f={f} b={balances.find((x) => x.fund_id === f.id)} month={month} current={current} onEdit={() => setEditing(f)} />)}
+      {editing && <AmountSheet fund={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
 // Personal money: one line each, the same amount every month, and what isn't spent stays with that person.
 // Each line stands on its own: no totals, and nothing moves between them.
 export function PersonalCard({ parent, funds, balances, month, current }: { parent?: Fund; funds: Fund[]; balances: PersonalBalance[]; month: string; current: boolean }) {
