@@ -20,10 +20,10 @@ export function GoalCard({ f, b, month, onEdit }: { f: Fund; b: GoalBalance | un
   const openTotal = balance + thisMonth;
   const spentPct = openTotal > 0 ? Math.min(100, (100 * thisMonth) / openTotal) : 0;
   return (
-    <div className="card" style={{ padding: 14, display: "grid", gap: 8, border: open ? "2px solid var(--acc)" : undefined }}>
+    <div className="card" style={{ padding: 14, display: "grid", gap: 8, background: open ? "var(--butter)" : undefined, color: open ? "var(--on-pastel)" : undefined }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <b style={{ flex: 1, fontSize: 15 }}>{f.icon} {f.name}</b>
-        <span className="small" style={{ background: open ? "var(--acc)" : "var(--acc-s)", color: open ? "#fff" : "var(--acc)", fontWeight: 700, padding: "3px 8px", borderRadius: 99 }}>
+        <span className="small" style={{ background: open ? "#fff" : "var(--acc-s)", color: open ? "#2A2A33" : "var(--fg)", fontWeight: 700, padding: "3px 8px", borderRadius: 99 }}>
           {open ? "Open now!" : `Opens in ${MONTHS[(f.opens_month ?? 12) - 1]}`}
         </span>
         <button className="btn ghost sm" onClick={onEdit}>Edit</button>

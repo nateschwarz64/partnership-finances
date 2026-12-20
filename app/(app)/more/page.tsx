@@ -4,6 +4,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { href } from "@/lib/paths";
 import { ThemePicker } from "@/components/ThemePicker";
+import { Icon } from "@/components/Icon";
 
 export default function More() {
   const [pw, setPw] = useState("");
@@ -30,30 +31,44 @@ export default function More() {
     location.href = href("/login/");
   }
 
+  const links = [
+    { href: "/review/", t: "Year in review", s: "Each fund month by month, and support against the goal", icon: "chart", tile: "b-lav" },
+    { href: "/more/accounts/", t: "Bank accounts", s: "Names, last digits and balances", icon: "bank", tile: "b-euc" },
+    { href: "/more/receipts/", t: "Receipts", s: "Photos you've saved and the purchases they belong to", icon: "camera", tile: "b-butter" },
+  ];
   return (
-    <div className="card" style={{ maxWidth: 480, display: "grid", gap: 12 }}>
+    <div style={{ maxWidth: 560, display: "grid", gap: 16 }}>
       <h1>More</h1>
-      <div style={{ display: "grid", gap: 6 }}><h3>Look</h3><ThemePicker /></div>
-      <div className="row-list">
-        <Link className="li" href="/review/"><div className="grow"><div className="t">Year in review</div><div className="sub">Each fund month by month, and support against the goal</div></div></Link>
-        <Link className="li" href="/more/accounts/"><div className="grow"><div className="t">Bank accounts</div><div className="sub">Names, last 4 digits and balances</div></div></Link>
-        <Link className="li" href="/more/receipts/"><div className="grow"><div className="t">Receipts</div><div className="sub">Photos you&apos;ve saved and the purchases they belong to</div></div></Link>
-      </div>
+      <section className="card card-pad" style={{ display: "grid", gap: 10 }}><h2>Look</h2><ThemePicker /></section>
+      <nav className="card" style={{ padding: "4px 16px" }}>
+        <div className="row-list">
+          {links.map((l) => (
+            <Link key={l.href} className="li" href={l.href} style={{ padding: "12px 0" }}>
+              <span className={`itile ${l.tile}`}><Icon name={l.icon} /></span>
+              <div className="grow"><div className="t">{l.t}</div><div className="sub" style={{ whiteSpace: "normal" }}>{l.s}</div></div>
+              <span className="muted"><Icon name="chev" /></span>
+            </Link>
+          ))}
+        </div>
+      </nav>
       {reset && (
-        <form onSubmit={save} style={{ display: "grid", gap: 8 }}>
+        <form onSubmit={save} className="card card-pad" style={{ display: "grid", gap: 8 }}>
           <label className="field"><span>New password</span><input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
           <button className="btn pri">Save password</button>
         </form>
       )}
       {msg && <p className="small">{msg}</p>}
-      <div style={{ display: "grid", gap: 8 }}>
-        <h3>Email importer</h3>
-        <p className="small muted">The hourly script that reads bank alert emails needs a secret. Making a new one stops the old one working.</p>
-        {secret
-          ? <><input className="input mono" readOnly value={secret} onFocus={(e) => e.target.select()} /><button className="btn sm" onClick={() => navigator.clipboard.writeText(secret)}>Copy</button><p className="small">Paste it into the script as INGEST_TOKEN. It won&apos;t be shown again.</p></>
-          : <button className="btn" onClick={makeSecret}>Make a secret</button>}
-      </div>
-      <button className="btn" onClick={signOut}>Sign out</button>
+      <section className="card card-pad" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <span className="itile b-blush"><Icon name="mail" /></span>
+        <div style={{ display: "grid", gap: 6, flex: 1, minWidth: 0 }}>
+          <h3>Email importer</h3>
+          <p className="small muted">The hourly script that reads bank alert emails needs a secret. Making a new one stops the old one working.</p>
+          {secret
+            ? <><input className="input mono" readOnly value={secret} onFocus={(e) => e.target.select()} /><div><button className="btn sm" onClick={() => navigator.clipboard.writeText(secret)}>Copy</button></div><p className="small">Paste it into the script as INGEST_TOKEN. It won&apos;t be shown again.</p></>
+            : <div><button className="btn sm" onClick={makeSecret}>Make a secret</button></div>}
+        </div>
+      </section>
+      <button className="btn" style={{ minHeight: 46 }} onClick={signOut}><Icon name="logout" />Sign out</button>
     </div>
   );
 }

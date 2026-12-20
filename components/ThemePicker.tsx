@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 
 type Pref = "light" | "dark" | "system";
 
@@ -17,10 +18,15 @@ export function ThemePicker() {
     if (p === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", p);
     applyTheme(p);
   }
-  const opts: [Pref, string][] = [["light", "☀️ Light"], ["dark", "🌙 Dark"], ["system", "📱 Match phone"]];
+  const opts: [Pref, string, string][] = [["light", "Light", "sun"], ["dark", "Dark", "moon"], ["system", "Match phone", "mobile"]];
   return (
-    <div className="btn-row" style={{ flexWrap: "wrap" }}>
-      {opts.map(([p, label]) => <button key={p} className={`btn sm ${pref === p ? "pri" : ""}`} onClick={() => pick(p)}>{label}</button>)}
+    <div className="seg" role="group" aria-label="Light or dark" style={{ display: "flex" }}>
+      {opts.map(([p, label, icon]) => (
+        <button key={p} type="button" aria-pressed={pref === p} className={pref === p ? "on" : ""} onClick={() => pick(p)}
+          style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, whiteSpace: "nowrap", minHeight: 40 }}>
+          <Icon name={icon} size="sm" />{label}
+        </button>
+      ))}
     </div>
   );
 }

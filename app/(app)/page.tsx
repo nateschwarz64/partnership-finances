@@ -4,6 +4,7 @@ import { useQuery } from "@/lib/data";
 import { shortDate } from "@/lib/format";
 import { SnapReceipt } from "@/components/Receipts";
 import { Overview } from "@/components/Overview";
+import { Icon } from "@/components/Icon";
 
 type Counts = { to_sort: number; review: number; thank: number; flagged: number };
 type Latest = { id: string; name: string; last: string }[];
@@ -34,31 +35,66 @@ export default function Home() {
     return { data: rows.filter((r) => r.last), error: null };
   });
   const behind = (latest.data ?? []).filter((r) => daysAgo(r.last) >= STALE_DAYS).sort((a, b) => a.last.localeCompare(b.last));
+  type Step = { t: string; s: string; h: string; icon: string; tile: string };
   const steps = [
-    behind.length ? { t: `Bring in purchases since ${shortDate(behind[0].last)}`, s: `Download from ${behind.map((b) => b.name).join(", ")}, from the date shown below to today.`, h: "/budget/import/" } : null,
-    c.data?.to_sort ? { t: `Sort ${c.data.to_sort} purchases`, s: "Tap to confirm the guesses or pick a fund.", h: "/budget/sort/" } : null,
-    c.data?.thank ? { t: `Send ${c.data.thank} thank-you${c.data.thank === 1 ? "" : "s"} for baby gifts`, s: "Gifts for her savings that haven't been thanked yet.", h: "/budget/held/" } : null,
-    c.data?.flagged ? { t: `Look at ${c.data.flagged} flagged purchase${c.data.flagged === 1 ? "" : "s"}`, s: "Ones you marked to come back to.", h: "/budget/purchases/?flagged=1" } : null,
-    c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/repeats/" } : null,
-  ].filter(Boolean) as { t: string; s: string; h: string }[];
+    behind.length ? { t: `Bring in purchases since ${shortDate(behind[0].last)}`, s: `Download from ${behind.map((b) => b.name).join(", ")}, from the date shown below to today.`, h: "/budget/import/", icon: "download", tile: "b-euc" } : null,
+    c.data?.to_sort ? { t: `Sort ${c.data.to_sort} purchases`, s: "Tap to confirm the guesses or pick a fund.", h: "/budget/sort/", icon: "sort", tile: "b-blush" } : null,
+    c.data?.thank ? { t: `Send ${c.data.thank} thank-you${c.data.thank === 1 ? "" : "s"} for baby gifts`, s: "Gifts for her savings that haven't been thanked yet.", h: "/budget/held/", icon: "heart", tile: "b-lav" } : null,
+    c.data?.flagged ? { t: `Look at ${c.data.flagged} flagged purchase${c.data.flagged === 1 ? "" : "s"}`, s: "Ones you marked to come back to.", h: "/budget/purchases/?flagged=1", icon: "flag", tile: "b-butter" } : null,
+    c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/repeats/", icon: "repeat", tile: "b-euc" } : null,
+  ].filter(Boolean) as Step[];
+  const now = new Date();
+  const hour = now.getHours();
+  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const day = now.getDate(), days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   return (
-    <>
-      <div className="page-head no-print"><div><h1>Next steps</h1></div><SnapReceipt /></div>
-      <div className="card row-list no-print">
-        {steps.map((s) => <Link key={s.t} href={s.h} className="li"><div className="grow"><div className="t">{s.t}</div><div className="sub">{s.s}</div></div><span className="btn sm">Go</span></Link>)}
-        {c.data && !steps.length && <div className="empty"><b>You&apos;re all caught up</b>Nothing needs you right now.</div>}
+    <div className="home-wrap">
+      <div className="hello no-print">
+        <div><div className="date">{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div><h1>{hello}</h1></div>
+        <SnapReceipt compact />
       </div>
+      <div className="blocks no-print" style={{ gridTemplateColumns: "1fr 1fr" }}>
+        <a href="#next-steps" className="block b-euc">
+          <span className="big">{c.data ? (steps.length || <Icon name="check" />) : "…"}</span>
+          <span className="lbl">{!c.data ? "Checking…" : steps.length ? (steps.length === 1 ? "thing needs you" : "things need you") : "All caught up"}</span>
+        </a>
+        <Link href="/budget/" className="block b-lav">
+          <span className="big">{day}/{days}</span>
+          <span className="lbl">days into the month · see the budget</span>
+        </Link>
+      </div>
+      <section id="next-steps" className="card no-print" style={{ padding: "14px 16px 4px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h2>Next steps</h2>
+          {steps.length > 0 && <span className="pill p-red">{steps.length} to do</span>}
+        </div>
+        <div className="row-list">
+          {steps.map((s) => (
+            <Link key={s.t} href={s.h} className="li" style={{ padding: "12px 0" }}>
+              <span className={`itile ${s.tile}`}><Icon name={s.icon} /></span>
+              <div className="grow"><div className="t">{s.t}</div><div className="sub">{s.s}</div></div>
+              <span className="muted"><Icon name="chev" /></span>
+            </Link>
+          ))}
+          {c.data && !steps.length && <div className="empty"><b>You&apos;re all caught up</b>Nothing needs you right now.</div>}
+        </div>
+      </section>
       {latest.data && latest.data.length > 0 && (
-        <section className="card no-print" style={{ marginTop: 16, padding: 16, display: "grid", gap: 8 }}>
-          <h2>Latest purchases in the app</h2>
+        <section className="card no-print" style={{ padding: "14px 16px 6px", display: "grid", gap: 4 }}>
+          <h2>Latest purchases</h2>
           <p className="small muted">For each account, download from the date shown to today. Starting on that same day is fine: anything already here is skipped.</p>
           <div className="row-list">
             {latest.data.map((r) => {
               const old = daysAgo(r.last) >= STALE_DAYS;
               return (
-                <div key={r.id} className="li">
-                  <div className="grow"><div className="t">{r.name}</div><div className="sub">{old ? `Get ${shortDate(r.last)} to today` : "Up to date"}</div></div>
-                  <span className={old ? "" : "muted"}>{shortDate(r.last)}</span>
+                <div key={r.id} className="li" style={{ padding: "10px 0" }}>
+                  <div className="grow">
+                    <div className="t">{r.name}</div>
+                    {old
+                      ? <div className="small" style={{ fontWeight: 700, color: "var(--amb)" }}>Get {shortDate(r.last)} to today</div>
+                      : <div className="small" style={{ fontWeight: 700, color: "var(--grn)", display: "flex", alignItems: "center", gap: 4 }}><Icon name="check" size="sm" />Up to date</div>}
+                  </div>
+                  <span className="small muted" style={{ fontWeight: 600 }}>{shortDate(r.last)}</span>
                 </div>
               );
             })}
@@ -66,6 +102,6 @@ export default function Home() {
         </section>
       )}
       <div className="home-overview"><Overview /></div>
-    </>
+    </div>
   );
 }

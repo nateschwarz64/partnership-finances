@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { checkPhoto, readTotal, receiptUrl, saveReceipt } from "@/lib/receipts";
 import { refreshAll, toast } from "@/lib/data";
+import { Icon } from "./Icon";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 
@@ -24,7 +25,7 @@ function PhotoCheck({ file, url, onRetake }: { file: File; url: string; onRetake
 }
 
 // Snap a receipt right after buying. The amount is optional but lets it find its purchase.
-export function SnapReceipt({ className = "btn" }: { className?: string }) {
+export function SnapReceipt({ className = "btn", compact = false }: { className?: string; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -67,7 +68,9 @@ export function SnapReceipt({ className = "btn" }: { className?: string }) {
 
   return (
     <>
-      <button className={className} onClick={() => input.current?.click()}>🧾 Snap receipt</button>
+      {compact
+        ? <button className="btn icon" aria-label="Snap a receipt" title="Snap a receipt" onClick={() => input.current?.click()}><Icon name="camera" /></button>
+        : <button className={className} onClick={() => input.current?.click()}>🧾 Snap receipt</button>}
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
       {file && (
         <div className="scrim center" onClick={close}>

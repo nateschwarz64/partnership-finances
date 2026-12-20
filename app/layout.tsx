@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1, viewportFit: "cover",
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#FFFFFF" }, { media: "(prefers-color-scheme: dark)", color: "#1A2336" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#FBFAF8" }, { media: "(prefers-color-scheme: dark)", color: "#17171D" }],
 };
 
 // Sets light/dark before first paint so there's no flash.
@@ -22,8 +22,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
-        <style>{`:root{--font-ui:"Manrope"}`}</style>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" />
+        <style>{`:root{--font-ui:"DM Sans";--font-head:"Bricolage Grotesque"}`}</style>
       </head>
       <body>{children}</body>
     </html>

@@ -58,9 +58,9 @@ export default function Held() {
               <div><h1>{f.icon} {f.name}</h1><p className="muted">Gifts for her, kept separate from household money and partner support.</p></div>
               <button className="btn ghost sm" onClick={() => rename(f)}>Rename</button>
             </div>
-            <div className="card" style={{ padding: 18, display: "grid", gap: 4, background: "linear-gradient(135deg,#0F7C6E,#18A08C)", color: "#fff" }}>
+            <div className="block b-blush" style={{ padding: 18, gap: 4 }}>
               <div style={{ opacity: 0.85, fontSize: 13 }}>Set aside in checking for her</div>
-              <div style={{ fontSize: 34, fontWeight: 800 }}>{money(b?.balance_cents ?? 0, true)}</div>
+              <div className="big">{money(b?.balance_cents ?? 0, true)}</div>
               <div style={{ opacity: 0.9, fontSize: 13 }}>{money(b?.in_cents ?? 0, true)} given · {money(b?.out_cents ?? 0, true)} moved to her account or spent on her</div>
             </div>
             <div className="small muted">
