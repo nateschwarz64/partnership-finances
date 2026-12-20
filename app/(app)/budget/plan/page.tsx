@@ -9,7 +9,7 @@ import type { Fund } from "@/lib/types";
 // Decide once where spare money goes. Used by "Move spare" and the month-end close.
 export default function SparePlan() {
   const funds = useQuery<Fund[]>("funds", (sb) => sb.from("pf_funds").select("*").is("archived_at", null).order("sort"));
-  const all = (funds.data ?? []).filter((f) => f.kind === "spending" && !f.personal);
+  const all = (funds.data ?? []).filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs");
   const list = targets(all);
   const rest = all.filter((f) => f.spare_rank === null);
 

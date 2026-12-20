@@ -13,6 +13,7 @@ import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, type PersonalBalance } from "@/components/Personal";
+import { SubscriptionsCard, type SubsBalance } from "@/components/Subscriptions";
 
 type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
 
@@ -42,13 +43,15 @@ export default function Budget() {
   const [goalEdit, setGoalEdit] = useState<Partial<Fund> | null>(null);
   const goalBal = useQuery<GoalBalance[]>(`goals:${month}`, (sb) => sb.rpc("pf_goal_balances", { p_month: month }));
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
+  const subsBal = useQuery<SubsBalance[]>(`subs:${month}`, (sb) => sb.rpc("pf_subscriptions_balance", { p_month: month }));
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
   });
 
-  // Saving goals and personal money get their own sections: no pace warnings, and their leftovers never pool.
-  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.goal_cents !== null || f.personal).map((f) => f.id)), [fundList.data]);
+  // Saving goals, personal money and subscriptions get their own sections: no pace warnings, and their leftovers never pool.
+  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.goal_cents !== null || f.personal || f.slug === "subs").map((f) => f.id)), [fundList.data]);
+  const subs = (fundList.data ?? []).find((f) => f.slug === "subs");
   const goals = (fundList.data ?? []).filter((f) => f.goal_cents !== null);
   const personal = (fundList.data ?? []).filter((f) => f.personal);
   const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id)), [all.data, month, goalIds]);
@@ -95,7 +98,7 @@ export default function Budget() {
   };
   const needOf = (f: FundMonth, p: Pace) => !f.budget_cents ? 0 : round5Up(Math.max(0, (current ? p.projected : f.spent_cents) - f.budget_cents));
   const spare: Slack[] = paces.map(({ f, p }) => ({ fund: fundById.get(f.fund_id)!, cents: spareOf(f, p) })).filter((x) => x.fund && x.cents >= 1000);
-  const spending = (fundList.data ?? []).filter((f) => f.kind === "spending" && !f.personal);
+  const spending = (fundList.data ?? []).filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs");
   const opt = (f: Fund): Option => { const sp = spare.find((x) => x.fund.id === f.id); return { fund: f, hint: sp ? `${money(sp.cents, true)} spare` : f.spare_rank ? `#${f.spare_rank} on spare list` : undefined }; };
 
   // Month-end close: offered for past months and the last 3 days, until it's been done.
@@ -153,6 +156,8 @@ export default function Budget() {
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
           onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />)}
       </div>
+
+      {subs && <SubscriptionsCard fund={subs} bills={bills.data ?? []} balance={subsBal.data?.[0]} month={month} current={current} />}
 
       {personal.length > 0 && <PersonalCard funds={personal} balances={personalBal.data ?? []} month={month} current={current} />}
 
