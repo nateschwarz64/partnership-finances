@@ -12,7 +12,7 @@ export default function GiftCards() {
   const [show, setShow] = useState<"unused" | "thank" | "all">("unused");
   const C = cards.data ?? [];
   const unused = C.filter((c) => !c.used_up_on);
-  const toThank = C.filter((c) => !c.thanked_at);
+  const toThank = C.filter((c) => c.giver && !c.thanked_at);
   const list = show === "unused" ? unused : show === "thank" ? toThank : C;
   const yr = new Date().getFullYear().toString();
   const thisYear = C.filter((c) => c.given_on.startsWith(yr)).reduce((t, c) => t + c.amount_cents, 0);
