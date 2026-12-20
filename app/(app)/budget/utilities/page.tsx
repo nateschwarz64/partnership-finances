@@ -32,6 +32,7 @@ export default function Utilities() {
     const out: string[] = [];
     const prevM = addMonths(latest, -1), yearM = addMonths(latest, -12);
     for (const u of U) {
+      if (u.default_cents) continue;
       const cur = get(u.id, latest);
       if (!cur) continue;
       const prev = get(u.id, prevM), year = get(u.id, yearM);
@@ -134,7 +135,9 @@ function BillForm({ month, utils, bills, onClose, onSaved }: { month: string; ut
   const [m, setM] = useState(month.slice(0, 7));
   const existing = (uid: string) => bills.find((b) => b.utility_id === uid && b.month === `${m}-01`);
   const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
-  const v = (uid: string, k: keyof UBill) => vals[`${m}|${uid}`]?.[k] ?? (() => { const b = existing(uid); const x = b?.[k]; return x === null || x === undefined ? "" : k.endsWith("cents") ? (Number(x) / 100).toFixed(2) : String(x); })();
+  // A fixed monthly charge (Other charges, $8) starts filled in for a new month.
+  const v = (uid: string, k: keyof UBill) => vals[`${m}|${uid}`]?.[k] ?? (() => { const b = existing(uid); const d = utils.find((u) => u.id === uid)?.default_cents;
+    if (!b && k === "amount_cents" && d) return (d / 100).toFixed(2); const x = b?.[k]; return x === null || x === undefined ? "" : k.endsWith("cents") ? (Number(x) / 100).toFixed(2) : String(x); })();
   const set = (uid: string, k: string, val: string) => setVals((s) => ({ ...s, [`${m}|${uid}`]: { ...s[`${m}|${uid}`], [k]: val } }));
   const [busy, setBusy] = useState(false);
 

@@ -1,6 +1,6 @@
 import { money } from "@/lib/format";
 
-export type Utility = { id: string; name: string; unit: string | null; icon: string | null; sort: number; season_name?: string | null; season_months?: number[] | null };
+export type Utility = { id: string; name: string; unit: string | null; icon: string | null; sort: number; season_name?: string | null; season_months?: number[] | null; default_cents?: number | null };
 export type UBill = { id: string; utility_id: string; month: string; amount_cents: number; usage: number | null; peak_cents: number | null; on_peak_usage: number | null; note: string | null };
 export type URate = { id: string; utility_id: string; effective_from: string; daily_fee: number; per_unit: number | null; on_peak: number | null; off_peak: number | null; note: string | null };
 
