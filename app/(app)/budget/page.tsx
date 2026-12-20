@@ -134,6 +134,7 @@ export default function Budget() {
           <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
         </div>
       </div>
+      <Link className="btn" style={{ justifySelf: "start" }} href={`/budget/purchases/${month === monthKey() ? "" : `?month=${month}`}`}>🧾 All transactions</Link>
 
       <div className={`block ${allGood ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
         <div style={{ opacity: 0.85, fontSize: 13 }}>{current ? `Day ${elapsed} of ${days}` : "How the month ended"}</div>
@@ -233,7 +234,7 @@ export default function Budget() {
           intro="Your spare-money order is listed first." from={[opt(target)]} fromId={target.id} to={dest.map(opt)} onClose={() => setSheet(null)} />;
       })()}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/purchases/">All purchases</Link><Link className="btn" href="/budget/plan/">Spare-money order</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Spare-money order</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
       {all.error && <p className="small" style={{ color: "var(--red)" }}>{all.error}</p>}
     </>
   );
