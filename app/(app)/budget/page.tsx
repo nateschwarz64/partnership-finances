@@ -9,15 +9,15 @@ import type { Fund, FundMonth } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast } from "@/lib/data";
 import { coverFrom, planClose, round5Down, round5Up, type Move, type Slack } from "@/lib/moves";
+import { fundPace, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, type PersonalBalance } from "@/components/Personal";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
-type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
+type MoveRow = { id: string; from_fund: string | null; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
 
-type Pace = { state: "none" | "good" | "tight" | "over" | "done"; projected: number; billsLeft: number; billsLeftCount: number };
 const STATE: Record<Pace["state"], { fg: string; bg: string }> = {
   good: { fg: "var(--grn)", bg: "var(--grn-s)" }, tight: { fg: "var(--blu)", bg: "var(--blu-s)" },
   over: { fg: "var(--amb)", bg: "var(--amb-s)" }, done: { fg: "var(--grn)", bg: "var(--grn-s)" }, none: { fg: "var(--muted)", bg: "var(--gry-s)" },
@@ -68,21 +68,7 @@ export default function Budget() {
   const days = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
   const elapsed = current ? new Date().getDate() : days;
 
-  const pace = (f: FundMonth): Pace => {
-    const mine = due.filter((d) => d.bill.fund_id === f.fund_id);
-    const unpaid = mine.filter((d) => !d.paid);
-    const billsLeft = current ? unpaid.reduce((s, d) => s + d.bill.amount_cents, 0) : 0;
-    const paidBills = mine.filter((d) => d.paid).reduce((s, d) => s + -d.paid!.amount_cents, 0);
-    // Everyday spending so far, spread over the month (at least a week, so day 1 isn't wild), plus bills still to come.
-    const everyday = Math.max(0, f.spent_cents - paidBills);
-    const projected = current ? f.spent_cents + Math.round((everyday / Math.max(elapsed, 7)) * (days - elapsed)) + billsLeft : f.spent_cents;
-    const base = { projected, billsLeft, billsLeftCount: current ? unpaid.length : 0 };
-    if (!f.budget_cents) return { ...base, state: "none" };
-    if (f.spent_cents > f.budget_cents || projected > f.budget_cents * 1.05) return { ...base, state: "over" };
-    if (f.spent_cents >= f.budget_cents && !billsLeft) return { ...base, state: "done" };
-    if (projected > f.budget_cents * 0.95) return { ...base, state: "tight" };
-    return { ...base, state: "good" };
-  };
+  const pace = (f: FundMonth): Pace => fundPace(f, due, current, elapsed, days);
   const paces = rows.map((f) => ({ f, p: pace(f) }));
   const budgeted = paces.filter((x) => x.p.state !== "none");
   const onPace = budgeted.filter((x) => x.p.state === "good" || x.p.state === "done").length;
@@ -134,7 +120,7 @@ export default function Budget() {
           <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
         </div>
       </div>
-      <Link className="btn" style={{ justifySelf: "start" }} href={`/budget/purchases/${month === monthKey() ? "" : `?month=${month}`}`}>🧾 All transactions</Link>
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href={`/budget/purchases/${month === monthKey() ? "" : `?month=${month}`}`}>🧾 All transactions</Link><Link className="btn" href="/budget/money/">💵 Where our money is</Link></div>
 
       <div className={`block ${allGood ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
         <div style={{ opacity: 0.85, fontSize: 13 }}>{current ? `Day ${elapsed} of ${days}` : "How the month ended"}</div>
@@ -214,7 +200,7 @@ export default function Budget() {
           <b>Money moved this month</b>
           {moves.data.map((m) => (
             <div key={m.id} className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span style={{ flex: 1 }}>{money(m.amount_cents, true)} {fundById.get(m.from_fund)?.name} → {fundById.get(m.to_fund)?.name}{m.note ? <span className="muted"> · {m.note}</span> : null}{m.kind === "close" ? <span className="muted"> · month-end</span> : null}</span>
+              <span style={{ flex: 1 }}>{money(m.amount_cents, true)} {m.from_fund ? fundById.get(m.from_fund)?.name : "Money with no job"} → {fundById.get(m.to_fund)?.name}{m.note ? <span className="muted"> · {m.note}</span> : null}{m.kind === "close" ? <span className="muted"> · month-end</span> : null}</span>
               <button className="btn ghost sm" onClick={() => undo(m.id)}>Undo</button>
             </div>
           ))}
