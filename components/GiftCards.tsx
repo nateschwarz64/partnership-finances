@@ -89,3 +89,32 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
     </div>
   );
 }
+
+// Budget: the gift cards waiting to be used, so they get spent instead of forgotten in a drawer.
+export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChange: () => void }) {
+  const [adding, setAdding] = useState(false);
+  const unused = cards.filter((c) => !c.used_up_on);
+  const total = unused.reduce((t, c) => t + c.amount_cents, 0);
+  async function usedUp(c: GiftCard) {
+    const { error } = await supabase().from("pf_gift_cards").update({ used_up_on: today() }).eq("id", c.id);
+    if (error) return toast(error.message);
+    toast(`Enjoy it! ${c.store} card marked used 🎉`); onChange(); refreshAll();
+  }
+  return (
+    <div className="card row-list">
+      <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div><b>🎁 Gift cards to use</b><div className="sub">{unused.length ? `${money(total, true)} on ${unused.length} card${unused.length === 1 ? "" : "s"}. Use these before spending from a fund.` : "None waiting. Log one when it comes in."}</div></div>
+        <button className="btn ghost sm" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Log a gift card"}</button>
+      </div>
+      {adding && <div className="li"><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) onChange(); }} /></div>}
+      {unused.map((c) => (
+        <div key={c.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(c.amount_cents)} · {c.store}</div>
+            <div className="sub">from {c.giver} · {shortDate(c.given_on)}{c.note ? ` · ${c.note}` : ""}</div></div>
+          <button className="btn sm" onClick={() => usedUp(c)}>Used it up</button>
+        </div>
+      ))}
+      <Link href="/partners/gift-cards/" className="li muted small">All gift cards and thank-yous ›</Link>
+    </div>
+  );
+}

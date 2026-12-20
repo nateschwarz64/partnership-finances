@@ -36,7 +36,7 @@ export default function GiftCards() {
         {list.map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cards.reload()} />)}
         {cards.data && !list.length && <div className="li muted">{C.length ? "Nothing here." : "No gift cards logged yet. Tap Log a gift card when one comes in."}</div>}
       </div>
-      <p className="small muted">Gift cards are kept for thank-yous and so they don&apos;t get forgotten. They don&apos;t count toward partner support or your budget.</p>
+      <p className="small muted">Gift cards are kept for thank-yous and so they get used (they also show on the Budget tab). They don&apos;t count toward partner support or your fund budgets.</p>
     </>
   );
 }

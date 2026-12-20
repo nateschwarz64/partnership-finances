@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast } from "@/lib/data";
 import { coverFrom, planClose, round5Down, round5Up, type Move, type Slack } from "@/lib/moves";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
+import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 
 type MoveRow = { id: string; from_fund: string; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
@@ -35,6 +36,7 @@ export default function Budget() {
   const [sheet, setSheet] = useState<null | { kind: "move" | "cover"; fund: string }>(null);
   const [closing, setClosing] = useState(false);
   const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
+  const giftCards = useQuery<GiftCard[]>("gift_cards_unused", (sb) => sb.from("pf_gift_cards").select("*").is("used_up_on", null).order("given_on"));
   const toThank = useQuery<number>("held_to_thank", async (sb) => { const r = await sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null); return { data: r.count ?? 0, error: r.error }; });
   const [goalEdit, setGoalEdit] = useState<Partial<Fund> | null>(null);
   const goalBal = useQuery<GoalBalance[]>(`goals:${month}`, (sb) => sb.rpc("pf_goal_balances", { p_month: month }));
@@ -165,6 +167,7 @@ export default function Budget() {
           <span className="btn sm">Open</span>
         </Link>
       ))}
+      {giftCards.data && <GiftCardsToUse cards={giftCards.data} onChange={() => giftCards.reload()} />}
       {goalEdit && <GoalSheet fund={goalEdit.id ? goalEdit : null} month={month} onClose={() => setGoalEdit(null)} />}
 
       {closePlan.length > 0 && (
