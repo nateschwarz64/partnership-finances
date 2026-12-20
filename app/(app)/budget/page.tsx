@@ -152,7 +152,7 @@ export default function Budget() {
       )}
 
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-        {paces.map(({ f, p }) => <FundCard key={f.fund_id} f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
+        {paces.filter(({ f }) => f.slug !== "save").map(({ f, p }) => <FundCard key={f.fund_id} f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
           spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
           onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />)}
       </div>
@@ -161,8 +161,17 @@ export default function Budget() {
 
       {personal.length > 0 && <PersonalCard funds={personal} balances={personalBal.data ?? []} month={month} current={current} />}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-        <h3 style={{ flex: 1 }}>Saving up</h3>
+      <h3 style={{ marginTop: 6 }}>🐷 Savings</h3>
+      {paces.filter(({ f }) => f.slug === "save").map(({ f, p }) => (
+        <div key={f.fund_id} style={{ display: "grid", gap: 6 }}>
+          <div className="small muted">Long-term savings and investments</div>
+          <FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
+            spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
+            onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })} />
+        </div>
+      ))}
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="small muted" style={{ flex: 1 }}>Saving up for things</div>
         <button className="btn sm" onClick={() => setGoalEdit({})}>+ Saving goal</button>
       </div>
       {goals.length ? (
