@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { parseBankCsv, type BankFile } from "@/lib/bank";
 import { refreshAll, toast, useQuery } from "@/lib/data";
 import type { Account } from "@/lib/types";
-import { money } from "@/lib/format";
+import { localToday, money } from "@/lib/format";
 
 type Result = { added: number; skipped: number; matched: number; held: number };
 
@@ -39,6 +39,9 @@ export default function Import() {
           for (const k of Object.keys(total) as (keyof Result)[]) total[k] += (data as Result)[k];
         }
       }
+      // A bank download covers everything up to today, even if the last purchase was days ago.
+      const names = [...new Set(files.map((f) => pickAcct[f.name] ?? f.account))];
+      await supabase().from("pf_accounts").update({ synced_on: localToday() }).in("name", names);
       setDone(total); setFiles([]); refreshAll();
       toast(`Added ${total.added} new lines`);
     } catch (e) { setErr((e as Error).message); }

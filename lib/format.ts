@@ -3,6 +3,8 @@ const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD"
 export const money = (cents: number | null | undefined, whole = false) => (whole ? usd0 : usd).format(Math.abs(cents ?? 0) / 100);
 export const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 export const monthLabel = (m: string) => new Date(`${m}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+// Today as YYYY-MM-DD in the phone's own time zone.
+export const localToday = () => new Date().toLocaleDateString("en-CA");
 export const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 export const addMonths = (m: string, n: number) => { const d = new Date(`${m}T12:00:00`); d.setMonth(d.getMonth() + n); return monthKey(d); };
 // Well-known stores whose bank wording varies a lot ("WAL-MART #3176", "WM SUPERCENTER", "Walmart Supercenter").
