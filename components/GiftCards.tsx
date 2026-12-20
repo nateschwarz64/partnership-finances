@@ -10,7 +10,7 @@ import { GiverPicker } from "@/components/GiverPicker";
 // A gift card a partner gave us. Thank-yous and "did we use it?" only: it isn't support or budget money.
 export type GiftCard = {
   id: string; partner_id: string | null; giver: string | null; store: string; amount_cents: number; given_on: string;
-  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null; left_cents: number | null; kind: string | null;
+  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null; left_cents: number | null; kind: string | null; last4: string | null;
 };
 // Kinds of gift card, in the order the lists show them.
 export const KINDS: [string, string][] = [["restaurant", "🍽️ Restaurants"], ["coffee", "☕ Coffee"], ["grocery", "🛒 Grocery"], ["online", "📦 Online"], ["store", "🛍️ Stores"], ["fun", "🎟️ Fun"], ["anywhere", "💳 Use anywhere"], ["other", "🎁 Other"]];
@@ -33,7 +33,7 @@ const partly = (c: GiftCard) => !c.used_up_on && c.left_cents != null && c.left_
 
 // "Spent some": ask how much, take it off what's left, and mark the card used once it hits zero.
 async function spendSome(c: GiftCard, onChange: () => void) {
-  const v = window.prompt(`How much did you spend from the ${c.store} card? (${money(leftOn(c))} left)`);
+  const v = window.prompt(`How much did you spend from the ${c.store}${c.last4 ? ` ••${c.last4}` : ""} card? (${money(leftOn(c))} left)`);
   if (v === null) return;
   const cents = Math.round(parseFloat(v.replace(/[$,]/g, "")) * 100);
   if (!(cents > 0)) return toast("Type the amount you spent, e.g. 12.50");
@@ -42,6 +42,20 @@ async function spendSome(c: GiftCard, onChange: () => void) {
   if (error) return toast(error.message);
   toast(left === 0 ? `${c.store} card used up 🎉` : `${money(left)} left on the ${c.store} card`); onChange(); refreshAll();
 }
+// Add or change the last 4 digits on a card already logged.
+async function editLast4(c: GiftCard, onChange: () => void) {
+  const v = window.prompt(`Last 4 digits of the ${c.store} card (leave empty to clear)`, c.last4 ?? "");
+  if (v === null) return;
+  const d = v.replace(/\D/g, "");
+  if (d && d.length !== 4) return toast("Just the last 4 numbers");
+  const { error } = await supabase().from("pf_gift_cards").update({ last4: d || null }).eq("id", c.id);
+  if (error) return toast(error.message);
+  onChange();
+}
+const Last4 = ({ c, onChange }: { c: GiftCard; onChange: () => void }) => (
+  <button className="linklike small" style={{ marginLeft: 6 }} onClick={() => editLast4(c, onChange)}>{c.last4 ? `••${c.last4}` : "+ last 4"}</button>
+);
+
 export const OCCASIONS = ["Christmas", "Birthday", "For the baby", "Thank you", "Just because"];
 const STORES = ["Amazon", "Target", "Walmart", "Starbucks", "Costco", "King Soopers", "Olive Garden", "Visa"];
 
@@ -55,6 +69,7 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
   const [on, setOn] = useState(today());
   const [occasion, setOccasion] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [last4, setLast4] = useState("");
   const [thanked, setThanked] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const [kind, setKind] = useState<string | null>(null); // null = follow the guess from the store name
@@ -64,9 +79,10 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
     if (!unknown && !giver.trim()) return toast("Who gave it? Or tap Not sure.");
     if (!store.trim()) return toast("Where's it for? (the store)");
     if (!(cents > 0)) return toast("Add how much it's for");
+    if (last4 && !/^\d{4}$/.test(last4)) return toast("Last 4 digits: just 4 numbers");
     const { error } = await supabase().from("pf_gift_cards").insert({
       partner_id: unknown ? null : partnerId, giver: unknown ? null : giver.trim(), store: store.trim(), amount_cents: cents, given_on: on,
-      kind: shownKind ?? "other", occasion, note: note.trim() || null, thanked_at: thanked && !unknown ? today() : null,
+      kind: shownKind ?? "other", occasion, note: note.trim() || null, last4: last4 || null, thanked_at: thanked && !unknown ? today() : null,
     });
     if (error) return toast(error.message);
     toast("Gift card saved 🎁"); refreshAll(); onDone(true);
@@ -82,6 +98,7 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
         <label className="field"><span>Where it&apos;s for</span><input className="input" style={{ fontSize: 16 }} list="gc-stores" placeholder="e.g. Target" value={store} onChange={(e) => setStore(e.target.value)} /></label>
         <label className="field"><span>Amount</span><input className="input num" style={{ fontSize: 16 }} inputMode="decimal" placeholder="$" value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
         <label className="field"><span>{unknown ? "Date (today is fine)" : "Date we got it"}</span><input className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></label>
+        <label className="field"><span>Last 4 digits (optional)</span><input className="input num" style={{ fontSize: 16 }} inputMode="numeric" maxLength={4} placeholder="1234" value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
       </div>
       <div className="field"><span>Kind</span><div className="btn-row" style={{ flexWrap: "wrap" }}>
         {KINDS.map(([k, l]) => <button key={k} type="button" className={`btn sm ${shownKind === k ? "pri" : ""}`} onClick={() => setKind(k)}>{l}</button>)}
@@ -93,7 +110,7 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
       <input className="input" style={{ fontSize: 16 }} placeholder="Note (optional), e.g. for a date night, came in a Christmas card" value={note} onChange={(e) => setNote(e.target.value)} />
       {!unknown && <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={thanked} onChange={(e) => setThanked(e.target.checked)} /> Already thanked them</label>}
       <div className="btn-row"><button type="button" className="btn pri sm" onClick={save}>Save gift card</button><button type="button" className="btn ghost sm" onClick={() => onDone(false)}>Cancel</button></div>
-      <div className="small muted">Don&apos;t type the card number or PIN here. Keep the card itself somewhere safe.</div>
+      <div className="small muted">Only the last 4 digits, never the whole number or PIN. Keep the card itself somewhere safe.</div>
     </div>
   );
 }
@@ -116,7 +133,7 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center", opacity: c.used_up_on ? 0.7 : 1 }}>
       <span style={{ fontSize: 22 }}>🎁</span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="t">{partly(c) ? `${money(leftOn(c))} left of ${money(c.amount_cents)}` : money(c.amount_cents)} · {c.store}{showGiver && c.giver ? <> from {c.partner_id ? <Link href={`/partners/p/?id=${c.partner_id}`}>{c.giver}</Link> : c.giver}</> : ""}</div>
+        <div className="t">{partly(c) ? `${money(leftOn(c))} left of ${money(c.amount_cents)}` : money(c.amount_cents)} · {c.store}<Last4 c={c} onChange={onChange} />{showGiver && c.giver ? <> from {c.partner_id ? <Link href={`/partners/p/?id=${c.partner_id}`}>{c.giver}</Link> : c.giver}</> : ""}</div>
         <div className="sub">{shortDate(c.given_on)} {c.given_on.slice(0, 4)}{c.occasion ? ` · ${c.occasion}` : ""}{c.note ? ` · ${c.note}` : ""}{c.used_up_on ? ` · used ${shortDate(c.used_up_on)}` : ""}</div>
         <div className="btn-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
           {c.giver && <button className={`btn sm ${c.thanked_at ? "ghost" : ""}`} onClick={() => set({ thanked_at: c.thanked_at ? null : today() }, !c.thanked_at)}>{c.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>}
@@ -154,7 +171,7 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
         <div key={g.kind} className="li small" style={{ fontWeight: 700, background: "var(--gry-s)" }}>{g.label} · {money(g.cards.reduce((t, c) => t + leftOn(c), 0))}</div>,
         ...g.cards.map((c) => (
         <div key={c.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(leftOn(c))}{partly(c) ? ` left of ${money(c.amount_cents)}` : ""} · {c.store}</div>
+          <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(leftOn(c))}{partly(c) ? ` left of ${money(c.amount_cents)}` : ""} · {c.store}<Last4 c={c} onChange={onChange} /></div>
             <div className="sub">{c.giver ? `from ${c.giver} · ` : ""}{shortDate(c.given_on)}{c.note ? ` · ${c.note}` : ""}</div></div>
           <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>
           <button className="btn ghost sm" onClick={() => usedUp(c)}>Used it up</button>
