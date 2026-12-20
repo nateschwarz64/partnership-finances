@@ -37,7 +37,8 @@ export default function Bills() {
     if (!b.name?.trim() || !amount) return toast("Give it a name and an amount");
     const row = { name: b.name.trim(), payee_key: b.payee_key ?? null, amount_cents: amount, parts, frequency: b.frequency ?? "monthly",
       month_due: b.frequency && b.frequency !== "monthly" ? b.month_due ?? +month.slice(5, 7) : null, day_due: b.day_due ?? 1,
-      fund_id: b.fund_id ?? null, category_id: b.category_id ?? null, autopay: !!b.autopay };
+      fund_id: b.fund_id ?? null, category_id: b.category_id ?? null, autopay: !!b.autopay,
+      vendor: b.vendor?.trim() || null, url: cleanUrl(b.url) };
     const sb = supabase();
     const { error } = b.id ? await sb.from("pf_bills").update(row).eq("id", b.id) : await sb.from("pf_bills").insert(row);
     if (error) return toast(error.message);
@@ -101,14 +102,15 @@ export default function Bills() {
 
       <div className="card row-list">
         {due.map((d) => { const c = chip(d); return (
-          <button key={d.bill.id} className="li linklike" style={{ width: "100%" }} onClick={() => setEdit(d.bill)}>
+          <div key={d.bill.id} role="button" tabIndex={0} className="li linklike" style={{ width: "100%", cursor: "pointer" }} onClick={() => setEdit(d.bill)} onKeyDown={(e) => e.key === "Enter" && setEdit(d.bill)}>
             <span style={{ width: 34, height: 34, borderRadius: 8, background: c.bg, color: c.fg, display: "grid", placeItems: "center", fontWeight: 800, flex: "none" }}>{d.day}</span>
             <div className="grow">
               <div className="t">{d.bill.name}{d.bill.autopay ? <span className="small muted"> · autopay</span> : null}</div>
+              {(d.bill.vendor || cleanUrl(d.bill.url)) && <div className="sub">{d.bill.vendor}{d.bill.vendor && cleanUrl(d.bill.url) ? " · " : ""}{cleanUrl(d.bill.url) && <a href={cleanUrl(d.bill.url)!} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>{siteName(d.bill.url)} ↗</a>}</div>}
               <div className="sub">{d.paid ? `Paid ${d.paid.tx_date.slice(5).replace("-", "/")} · ${money(d.paid.amount_cents)}` : d.state === "late" ? "Not seen yet. Past due?" : d.state === "soon" ? "Due soon" : FREQ[d.bill.frequency]}</div>
             </div>
             <span className="num" style={{ fontWeight: 700 }}>{money(d.bill.amount_cents)}</span>
-          </button>); })}
+          </div>); })}
         {bills.data && !due.length && <div className="empty"><b>No bills due this month</b>Add one with + Bill, or pick from the suggestions below.</div>}
       </div>
 
@@ -159,18 +161,21 @@ export default function Bills() {
                 </div>
               ) : (
                 <>
-                                <label className="small">Amount<input className="input num" inputMode="decimal" value={edit.amount_cents ? (edit.amount_cents / 100).toFixed(2) : ""} onChange={(e) => setEdit({ ...edit, amount_cents: Math.round(parseFloat(e.target.value.replace(/[$,]/g, "") || "0") * 100) })} placeholder="$0.00" /></label>
+                  <label className="small">Amount<input key={edit.id ?? "new"} className="input num" inputMode="decimal" defaultValue={edit.amount_cents ? (edit.amount_cents / 100).toFixed(2) : ""} onChange={(e) => setEdit({ ...edit, amount_cents: Math.round(parseFloat(e.target.value.replace(/[$,]/g, "") || "0") * 100) })} placeholder="$0.00" /></label>
                   <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setEdit({ ...edit, parts: /mortgage/i.test(edit.name ?? "")
                     ? [{ label: "Principal & interest", amount_cents: 0 }, { label: "Property taxes (escrow)", amount_cents: 0 }, { label: "Homeowners insurance (escrow)", amount_cents: 0 }]
                     : [{ label: "", amount_cents: edit.amount_cents ?? 0 }, { label: "", amount_cents: 0 }] })}>Break it down into parts (like escrow)</button>
                 </>
               )}
+              <label className="small">Paid to <span className="muted">(optional)</span><input className="input" value={edit.vendor ?? ""} onChange={(e) => setEdit({ ...edit, vendor: e.target.value })} placeholder="e.g. Xfinity" /></label>
+              <label className="small">Website <span className="muted">(optional)</span><input className="input" inputMode="url" autoCapitalize="off" autoCorrect="off" value={edit.url ?? ""} onChange={(e) => setEdit({ ...edit, url: e.target.value })} placeholder="e.g. xfinity.com" /></label>
+              {cleanUrl(edit.url) && <a className="small" href={cleanUrl(edit.url)!} target="_blank" rel="noopener noreferrer" style={{ justifySelf: "start" }}>Open {siteName(edit.url)} ↗</a>}
               <div style={{ display: "flex", gap: 8 }}>
                 <label className="small" style={{ flex: 1 }}>How often<select className="input" value={edit.frequency ?? "monthly"} onChange={(e) => setEdit({ ...edit, frequency: e.target.value as Freq })}>
                   {(Object.keys(FREQ) as Freq[]).map((f) => <option key={f} value={f}>{FREQ[f]}</option>)}</select></label>
                 {edit.frequency && edit.frequency !== "monthly" && <label className="small" style={{ flex: 1 }}>Next due in<select className="input" value={edit.month_due ?? +month.slice(5, 7)} onChange={(e) => setEdit({ ...edit, month_due: +e.target.value })}>
                   {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Date(2026, i, 1).toLocaleDateString("en-US", { month: "long" })}</option>)}</select></label>}
-                <label className="small" style={{ width: 90 }}>Day<input className="input num" type="number" min={1} max={31} value={edit.day_due ?? 1} onChange={(e) => setEdit({ ...edit, day_due: Math.max(1, Math.min(31, +e.target.value || 1)) })} /></label>
+                <label className="small" style={{ width: 90 }}>Day<input className="input num" type="number" min={1} max={31} value={edit.day_due ?? ""} onChange={(e) => setEdit({ ...edit, day_due: e.target.value === "" ? null : Math.max(1, Math.min(31, +e.target.value || 1)) })} /></label>
               </div>
               <label className="small">Fund and category<InlineSort funds={funds.data ?? []} cats={cats.data ?? []} fundId={edit.fund_id ?? null} catId={edit.category_id ?? null} onPick={(f, c) => setEdit({ ...edit, fund_id: f, category_id: c })} /></label>
               <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={!!edit.autopay} onChange={(e) => setEdit({ ...edit, autopay: e.target.checked })} /> Paid automatically</label>
@@ -185,3 +190,11 @@ export default function Bills() {
 }
 
 function ordinal(n: number) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+// Accept "xfinity.com" as well as a full link; only http(s) links are kept.
+function cleanUrl(u?: string | null) {
+  const t = u?.trim(); if (!t) return null;
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  try { const x = new URL(full); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; }
+}
+function siteName(u?: string | null) { const c = cleanUrl(u); return c ? new URL(c).hostname.replace(/^www\./, "") : ""; }
