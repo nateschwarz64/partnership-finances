@@ -10,8 +10,23 @@ import { GiverPicker } from "@/components/GiverPicker";
 // A gift card a partner gave us. Thank-yous and "did we use it?" only: it isn't support or budget money.
 export type GiftCard = {
   id: string; partner_id: string | null; giver: string | null; store: string; amount_cents: number; given_on: string;
-  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null; left_cents: number | null;
+  occasion: string | null; note: string | null; thanked_at: string | null; used_up_on: string | null; left_cents: number | null; kind: string | null;
 };
+// Kinds of gift card, in the order the lists show them.
+export const KINDS: [string, string][] = [["restaurant", "🍽️ Restaurants"], ["coffee", "☕ Coffee"], ["grocery", "🛒 Grocery"], ["online", "📦 Online"], ["store", "🛍️ Stores"], ["fun", "🎟️ Fun"], ["anywhere", "💳 Use anywhere"], ["other", "🎁 Other"]];
+const GUESS: [string, RegExp][] = [
+  ["coffee", /starbucks|dutch bros|coffee|caf[eé]|peet|dunkin|scooter|\btea\b/i],
+  ["grocery", /king soopers|safeway|kroger|grocery|trader joe|whole foods|sprouts|aldi|natural grocers|sam'?s club|costco|walmart|market/i],
+  ["online", /amazon|etsy|apple|itunes|google play|app store|uber eats|doordash|grubhub|online|steam|xbox|playstation|nintendo|audible|kindle/i],
+  ["anywhere", /visa|mastercard|amex|american express|discover|vanilla|prepaid/i],
+  ["fun", /movie|cinema|amc|harkins|theater|theatre|bowling|zoo|museum|spa|massage|golf|fandango|regal/i],
+  ["store", /target|kohl|tj ?maxx|marshalls|home depot|lowe|best buy|old navy|gap|ross|hobby lobby|michaels|ikea|bed bath|barnes|rei|dick'?s|ulta|sephora|macy|nordstrom|mall|store/i],
+  ["restaurant", /restaurant|grill|bar\b|pizza|olive garden|chili|applebee|texas roadhouse|outback|red robin|panera|chipotle|chick|culver|qdoba|cheesecake|darden|longhorn|ihop|denny|subway|noodles|mcdonald|wendy|burger|taco|steak|sushi|thai|bistro|kitchen|diner|eat/i],
+];
+export const guessKind = (store: string) => GUESS.find(([, r]) => r.test(store))?.[0] ?? "other";
+export const kindOf = (c: GiftCard) => c.kind ?? guessKind(c.store);
+// Cards grouped by kind, groups in KINDS order, empty groups left out.
+export const byKind = (cards: GiftCard[]) => KINDS.map(([k, label]) => ({ kind: k, label, cards: cards.filter((c) => kindOf(c) === k) })).filter((g) => g.cards.length);
 // What's still on a card: the full amount until some is spent.
 export const leftOn = (c: GiftCard) => (c.used_up_on ? 0 : c.left_cents ?? c.amount_cents);
 const partly = (c: GiftCard) => !c.used_up_on && c.left_cents != null && c.left_cents < c.amount_cents;
@@ -28,7 +43,7 @@ async function spendSome(c: GiftCard, onChange: () => void) {
   toast(left === 0 ? `${c.store} card used up 🎉` : `${money(left)} left on the ${c.store} card`); onChange(); refreshAll();
 }
 export const OCCASIONS = ["Christmas", "Birthday", "For the baby", "Thank you", "Just because"];
-const STORES = ["Amazon", "Target", "Walmart", "Starbucks", "Costco", "Visa"];
+const STORES = ["Amazon", "Target", "Walmart", "Starbucks", "Costco", "King Soopers", "Olive Garden", "Visa"];
 
 // Log a gift card. On a partner's page the giver is already known; elsewhere, pick them.
 export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name: string }; onDone: (saved: boolean) => void }) {
@@ -42,6 +57,8 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
   const [note, setNote] = useState("");
   const [thanked, setThanked] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const [kind, setKind] = useState<string | null>(null); // null = follow the guess from the store name
+  const shownKind = kind ?? (store.trim() ? guessKind(store) : null);
   async function save() {
     const cents = Math.round(parseFloat(amt.replace(/[$,]/g, "") || "0") * 100);
     if (!unknown && !giver.trim()) return toast("Who gave it? Or tap Not sure.");
@@ -49,7 +66,7 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
     if (!(cents > 0)) return toast("Add how much it's for");
     const { error } = await supabase().from("pf_gift_cards").insert({
       partner_id: unknown ? null : partnerId, giver: unknown ? null : giver.trim(), store: store.trim(), amount_cents: cents, given_on: on,
-      occasion, note: note.trim() || null, thanked_at: thanked && !unknown ? today() : null,
+      kind: shownKind ?? "other", occasion, note: note.trim() || null, thanked_at: thanked && !unknown ? today() : null,
     });
     if (error) return toast(error.message);
     toast("Gift card saved 🎁"); refreshAll(); onDone(true);
@@ -66,6 +83,9 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
         <label className="field"><span>Amount</span><input className="input num" style={{ fontSize: 16 }} inputMode="decimal" placeholder="$" value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
         <label className="field"><span>{unknown ? "Date (today is fine)" : "Date we got it"}</span><input className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></label>
       </div>
+      <div className="field"><span>Kind</span><div className="btn-row" style={{ flexWrap: "wrap" }}>
+        {KINDS.map(([k, l]) => <button key={k} type="button" className={`btn sm ${shownKind === k ? "pri" : ""}`} onClick={() => setKind(k)}>{l}</button>)}
+      </div></div>
       <datalist id="gc-stores">{STORES.map((s) => <option key={s} value={s} />)}</datalist>
       <div className="btn-row" style={{ flexWrap: "wrap" }}>
         {OCCASIONS.map((o) => <button key={o} type="button" className={`btn sm ${occasion === o ? "pri" : ""}`} onClick={() => setOccasion(occasion === o ? null : o)}>{o}</button>)}
@@ -103,6 +123,9 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
           {!c.used_up_on && <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>}
           <button className={`btn sm ${c.used_up_on ? "ghost" : ""}`} onClick={() => set(c.used_up_on ? { used_up_on: null, left_cents: c.left_cents === 0 ? null : c.left_cents } : { used_up_on: today() })}>{c.used_up_on ? "✓ Used up" : "Used it up"}</button>
           <span className="grow" />
+          <select className="input" style={{ width: "auto", padding: "4px 8px", fontSize: 13 }} aria-label="Kind" value={kindOf(c)} onChange={(e) => set({ kind: e.target.value })}>
+            {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
           <button className="btn ghost sm" aria-label="Remove" onClick={remove}>✕</button>
         </div>
       </div>
@@ -127,14 +150,16 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
         <button className="btn ghost sm" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Log a gift card"}</button>
       </div>
       {adding && <div className="li"><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) onChange(); }} /></div>}
-      {unused.map((c) => (
+      {byKind(unused).map((g) => [
+        <div key={g.kind} className="li small" style={{ fontWeight: 700, background: "var(--gry-s)" }}>{g.label} · {money(g.cards.reduce((t, c) => t + leftOn(c), 0))}</div>,
+        ...g.cards.map((c) => (
         <div key={c.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
           <div className="grow" style={{ minWidth: 0 }}><div className="t">{money(leftOn(c))}{partly(c) ? ` left of ${money(c.amount_cents)}` : ""} · {c.store}</div>
             <div className="sub">{c.giver ? `from ${c.giver} · ` : ""}{shortDate(c.given_on)}{c.note ? ` · ${c.note}` : ""}</div></div>
           <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>
           <button className="btn ghost sm" onClick={() => usedUp(c)}>Used it up</button>
         </div>
-      ))}
+      ))])}
       <Link href="/partners/gift-cards/" className="li muted small">All gift cards and thank-yous ›</Link>
     </div>
   );

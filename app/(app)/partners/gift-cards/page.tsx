@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@/lib/data";
 import { money } from "@/lib/format";
-import { GiftCardForm, GiftCardRow, leftOn, type GiftCard } from "@/components/GiftCards";
+import { GiftCardForm, GiftCardRow, byKind, leftOn, type GiftCard } from "@/components/GiftCards";
 
 // Every gift card partners have given: log new ones, thank the giver, and remember to use them.
 export default function GiftCards() {
@@ -33,7 +33,10 @@ export default function GiftCards() {
         <button className={`btn sm ${show === "all" ? "pri" : ""}`} onClick={() => setShow("all")}>All ({C.length})</button>
       </div>
       <div className="card row-list">
-        {list.map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cards.reload()} />)}
+        {byKind(list).map((g) => [
+          <div key={g.kind} className="li small" style={{ fontWeight: 700, background: "var(--gry-s)" }}>{g.label} ({g.cards.length})</div>,
+          ...g.cards.map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cards.reload()} />),
+        ])}
         {cards.data && !list.length && <div className="li muted">{C.length ? "Nothing here." : "No gift cards logged yet. Tap Log a gift card when one comes in."}</div>}
       </div>
       <p className="small muted">Gift cards are kept for thank-yous and so they get used (they also show on the Budget tab). They don&apos;t count toward partner support or your fund budgets.</p>
