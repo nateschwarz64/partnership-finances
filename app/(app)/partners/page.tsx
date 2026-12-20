@@ -29,7 +29,7 @@ export default function Partners() {
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
-  // Clergy housing allowance (typed on Overview): no income tax on that part of the pay.
+  // Clergy housing allowance (typed in Our finances on Home): no income tax on that part of the pay.
   const housingQ = useQuery<{ monthly_gross_cents: number }[]>("income_sources_housing", (sb) => sb.from("pf_income_sources").select("monthly_gross_cents").eq("kind", "housing_allowance").is("archived_at", null));
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
   // Make any follow-ups the rules call for (a week ahead), then show them.
@@ -201,7 +201,7 @@ export default function Partners() {
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Taxes taken out after your pay, on everything except the housing allowance (%)", tax)}>Taxes: {tax}%</button>
                 <button className="btn ghost sm" onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
-                <Link href="/overview/" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
+                <Link href="/#overview" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
                 {!budgetNeed && <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>}
               </div>
             </div>

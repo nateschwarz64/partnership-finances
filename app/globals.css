@@ -250,7 +250,9 @@ table.dt .r { text-align: right; }
 .swatches button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--fg); }
 
 /* ---------- overview (also the printed / PDF version) ---------- */
-.overview { display: grid; gap: 16px; max-width: 820px; }
+.overview { display: grid; gap: 16px; max-width: 820px; scroll-margin-top: 72px; }
+.home-overview { margin-top: 28px; }
+@media print { .home-overview { margin-top: 0; } }
 .ov { padding: 16px; display: grid; gap: 10px; }
 .ov-table { width: 100%; border-collapse: collapse; }
 .ov-table td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
