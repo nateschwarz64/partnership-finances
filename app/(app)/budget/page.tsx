@@ -50,9 +50,9 @@ export default function Budget() {
   });
 
   // Saving goals, personal money and subscriptions get their own sections: no pace warnings, and their leftovers never pool.
-  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.goal_cents !== null || f.personal || f.slug === "subs").map((f) => f.id)), [fundList.data]);
+  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.saving || f.personal || f.slug === "subs").map((f) => f.id)), [fundList.data]);
   const subs = (fundList.data ?? []).find((f) => f.slug === "subs");
-  const goals = (fundList.data ?? []).filter((f) => f.goal_cents !== null);
+  const goals = (fundList.data ?? []).filter((f) => f.saving);
   const personal = (fundList.data ?? []).filter((f) => f.personal);
   const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id)), [all.data, month, goalIds]);
   const history = useMemo(() => {
@@ -169,7 +169,7 @@ export default function Budget() {
         <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
           {goals.map((g) => <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
         </div>
-      ) : <div className="small muted">For things like Christmas, trips or a car: save a set amount each month, and it opens for spending in the month you pick.</div>}
+      ) : <div className="small muted">For things like Christmas, trips or a car: save a set amount each month, and spend it when the time comes.</div>}
       {(fundList.data ?? []).filter((f) => f.kind === "held").map((f) => (
         <Link key={f.id} href="/budget/held/" className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, color: "inherit", textDecoration: "none" }}>
           <span style={{ fontSize: 24 }}>{f.icon}</span>
