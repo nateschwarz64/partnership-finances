@@ -10,12 +10,12 @@ export type PersonalBalance = { fund_id: string; carried_cents: number; budget_c
 
 // Personal money: one line each, the same amount every month, and what isn't spent stays with that person.
 // Each line stands on its own: no totals, and nothing moves between them.
-export function PersonalCard({ funds, balances, month, current }: { funds: Fund[]; balances: PersonalBalance[]; month: string; current: boolean }) {
+export function PersonalCard({ parent, funds, balances, month, current }: { parent?: Fund; funds: Fund[]; balances: PersonalBalance[]; month: string; current: boolean }) {
   const [editing, setEditing] = useState<Fund | null>(null);
   return (
     <div className="card" style={{ padding: 14, display: "grid", gap: 12 }}>
       <div>
-        <b style={{ fontSize: 15 }}>🙋 Personal money</b>
+        <b style={{ fontSize: 15 }}>{parent ? `${parent.icon ?? ""} ${parent.name} · ` : "🙋 "}Personal money</b>
         <div className="small muted">Each of you gets the same amount every month, no questions asked. Whatever you don&apos;t spend stays yours for next month.</div>
       </div>
       {funds.map((f) => <PersonalLine key={f.id} f={f} b={balances.find((x) => x.fund_id === f.id)} month={month} current={current} onEdit={() => setEditing(f)} />)}
