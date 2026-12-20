@@ -8,11 +8,11 @@ import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 import type { Fund, FundMonth } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast } from "@/lib/data";
-import { coverFrom, planClose, round5Down, round5Up, type Move, type Slack } from "@/lib/moves";
+import { coverFrom, round5Down, round5Up, type Slack } from "@/lib/moves";
 import { fundPace, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
-import { GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
+import { EmergencyCard, GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, PersonalLines, type PersonalBalance } from "@/components/Personal";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
@@ -36,7 +36,6 @@ export default function Budget() {
   const fundList = useQuery<Fund[]>("funds", (sb) => sb.from("pf_funds").select("*").is("archived_at", null).order("sort"));
   const moves = useQuery<MoveRow[]>(`moves:${month}`, (sb) => sb.from("pf_budget_moves").select("*").eq("month", month).order("created_at"));
   const [sheet, setSheet] = useState<null | { kind: "move" | "cover"; fund: string }>(null);
-  const [closing, setClosing] = useState(false);
   const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
   const giftCards = useQuery<GiftCard[]>("gift_cards_unused", (sb) => sb.from("pf_gift_cards").select("*").is("used_up_on", null).order("given_on"));
   const toThank = useQuery<number>("held_to_thank", async (sb) => { const r = await sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null); return { data: r.count ?? 0, error: r.error }; });
@@ -88,22 +87,8 @@ export default function Budget() {
   const needOf = (f: FundMonth, p: Pace) => !f.budget_cents ? 0 : round5Up(Math.max(0, (current ? p.projected : f.spent_cents) - f.budget_cents));
   const spare: Slack[] = paces.map(({ f, p }) => ({ fund: fundById.get(f.fund_id)!, cents: spareOf(f, p) })).filter((x) => x.fund && x.cents >= 1000);
   const spending = (fundList.data ?? []).filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs");
-  const opt = (f: Fund): Option => { const sp = spare.find((x) => x.fund.id === f.id); return { fund: f, hint: sp ? `${money(sp.cents, true)} spare` : f.spare_rank ? `#${f.spare_rank} on spare list` : undefined }; };
+  const opt = (f: Fund): Option => { const sp = spare.find((x) => x.fund.id === f.id); return { fund: f, hint: sp ? `${money(sp.cents, true)} spare` : f.spare_rank ? `#${f.spare_rank} for extra money` : undefined }; };
 
-  // Month-end close: offered for past months and the last 3 days, until it's been done.
-  const canClose = (!current || elapsed >= days - 2) && month >= addMonths(monthKey(), -2) && !(moves.data ?? []).some((m) => m.kind === "close");
-  const closePlan: Move[] = useMemo(() => {
-    if (!canClose || !fundList.data) return [];
-    const left: Slack[] = paces.map(({ f, p }) => ({ fund: fundById.get(f.fund_id)!, cents: current ? round5Down(Math.max(0, f.budget_cents - p.projected)) : Math.max(0, f.budget_cents - f.spent_cents) })).filter((x) => x.fund);
-    const over: Slack[] = paces.map(({ f, p }) => ({ fund: fundById.get(f.fund_id)!, cents: needOf(f, p) })).filter((x) => x.fund && x.cents > 0);
-    return planClose(left, over, fundList.data);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canClose, fundList.data, all.data, due]);
-  async function approveClose() {
-    const { error } = await supabase().rpc("pf_move_money", { p_month: month, p_kind: "close", p_moves: closePlan });
-    if (error) return toast(error.message);
-    toast("Month closed. Leftovers moved."); setClosing(false); refreshAll();
-  }
   async function undo(id: string) {
     const { error } = await supabase().rpc("pf_undo_move", { p_id: id });
     if (error) return toast(error.message);
@@ -143,8 +128,8 @@ export default function Budget() {
 
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
         {paces.map(({ f, p }) => <Fragment key={f.fund_id}><FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
-          spare={spare.find((x) => x.fund.id === f.fund_id)?.cents ?? 0} need={needOf(f, p)}
-          onMove={() => setSheet({ kind: "move", fund: f.fund_id })} onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
+          need={needOf(f, p)}
+          onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
           {/* Personal money lives inside its parent's card (Fun), but each line keeps its own amount and rollover. */}
           {personal.some((x) => x.parent_id === f.fund_id) && <PersonalLines funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
         </FundCard></Fragment>)}
@@ -172,7 +157,9 @@ export default function Budget() {
       </div>
       {goals.length ? (
         <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-          {goals.map((g) => <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
+          {goals.map((g) => g.slug === "emergency"
+            ? <EmergencyCard key={g.id} f={g} month={month} fm={(all.data ?? []).filter((x) => x.month === month)} funds={fundList.data ?? []} goalBal={goalBal.data ?? []} onEdit={() => setGoalEdit(g)} />
+            : <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
         </div>
       ) : <div className="small muted">For things like Christmas, trips or a car: save a set amount each month, and spend it when the time comes.</div>}
       {(fundList.data ?? []).filter((f) => f.kind === "held").map((f) => (
@@ -184,16 +171,6 @@ export default function Budget() {
       ))}
       {giftCards.data && <GiftCardsToUse cards={giftCards.data} onChange={() => giftCards.reload()} />}
       {goalEdit && <GoalSheet fund={goalEdit.id ? goalEdit : null} month={month} onClose={() => setGoalEdit(null)} />}
-
-      {closePlan.length > 0 && (
-        <div className="card" style={{ padding: 14, display: "grid", gap: 8, border: "2px solid var(--acc)" }}>
-          <b>Close {monthLabel(month)}</b>
-          <div className="small muted">Leftovers go where you decided ahead of time. Look it over, then approve.</div>
-          {closePlan.map((m, i) => <div key={i} className="small">{fundById.get(m.from)?.icon} {fundById.get(m.from)?.name} → {fundById.get(m.to)?.icon} {fundById.get(m.to)?.name}: <b>{money(m.amount_cents, true)}</b> <span className="muted">({m.note})</span></div>)}
-          {!closing ? <div className="btn-row"><button className="btn pri" onClick={() => setClosing(true)}>Approve</button><Link className="btn" href="/budget/plan/">Change the order</Link></div>
-            : <div className="btn-row"><button className="btn pri" onClick={approveClose}>Yes, move {money(closePlan.reduce((s, m) => s + m.amount_cents, 0), true)}</button><button className="btn" onClick={() => setClosing(false)}>Not yet</button></div>}
-        </div>
-      )}
 
       {!!moves.data?.length && (
         <div className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
@@ -218,18 +195,16 @@ export default function Budget() {
             intro={src.length ? "Funds with room to spare are listed first." : "No fund has clear room to spare yet, so pick one to take from."}
             from={[...src.map((x) => opt(x.fund)), ...others.map(opt)]} to={[opt(target)]} toId={target.id} onClose={() => setSheet(null)} />;
         }
-        const dest = [...spending.filter((f) => f.spare_rank !== null).sort((a, b) => a.spare_rank! - b.spare_rank!), ...spending.filter((f) => f.spare_rank === null)].filter((f) => f.id !== target.id);
-        return <MoveSheet title={`Move spare from ${target.name}`} month={month} kind="move" amount={spare.find((x) => x.fund.id === target.id)?.cents ?? 0}
-          intro="Your spare-money order is listed first." from={[opt(target)]} fromId={target.id} to={dest.map(opt)} onClose={() => setSheet(null)} />;
+        return null;
       })()}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Spare-money order</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
       {all.error && <p className="small" style={{ color: "var(--red)" }}>{all.error}</p>}
     </>
   );
 }
 
-function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover, children }: { f: FundMonth; p: Pace; fit: Fit; pacePct: number; current: boolean; spare: number; need: number; onMove: () => void; onCover: () => void; children?: React.ReactNode }) {
+function FundCard({ f, p, fit, pacePct, current, need, onCover, children }: { f: FundMonth; p: Pace; fit: Fit; pacePct: number; current: boolean; need: number; onCover: () => void; children?: React.ReactNode }) {
   const b = f.budget_cents;
   const st = STATE[p.state];
   const spentPct = b ? Math.min(100, (100 * f.spent_cents) / b) : 0;
@@ -261,12 +236,8 @@ function FundCard({ f, p, fit, pacePct, current, spare, need, onMove, onCover, c
           {current && p.state !== "done" ? ` · likely ends near ${money(p.projected, true)}` : ""}
         </div>
       )}
-      {(need > 0 || spare > 0) && (
-        <div className="btn-row">
-          {need > 0 && <button className="btn sm" onClick={onCover}>Top up from another fund</button>}
-          {spare > 0 && <button className="btn sm" onClick={onMove}>Move spare ({money(spare, true)})</button>}
-        </div>
-      )}
+      {/* Spare money isn't moved from here: it shows up on "Where our money is" as money with no job yet. */}
+      {need > 0 && <div className="btn-row"><button className="btn sm" onClick={onCover}>Top up from another fund</button></div>}
       {fit.kind !== "new" && fit.kind !== "fits" && (
         <div className="small" style={{ color: FIT_FG[fit.kind] }}>
           {fit.kind === "over" ? "This budget usually runs a bit short" : "This budget is usually more than you need"}: {fit.text.split(" · ")[0].toLowerCase()}{fit.suggest !== null ? `, a typical month is ${money(fit.suggest, true)}` : ""}.

@@ -9,6 +9,8 @@ import { fundPace, type Pace } from "@/lib/pace";
 import type { Fund, FundMonth } from "@/lib/types";
 import type { GoalBalance } from "@/components/Goals";
 import type { PersonalBalance } from "@/components/Personal";
+import { emergencySaved, emergencyTarget, monthSpend } from "@/lib/emergency";
+import { targets } from "@/lib/moves";
 
 type Acct = { account_id: string; name: string; kind: "checking" | "savings" | "card"; typed_cents: number | null; typed_on: string | null; since_cents: number; today_cents: number | null };
 type Carry = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
@@ -50,7 +52,6 @@ export default function Money() {
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
   const subsBal = useQuery<Carry[]>(`subs:${month}`, (sb) => sb.rpc("pf_subscriptions_balance", { p_month: month }));
   const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
-  const settings = useQuery<{ cushion_cents: number }>("cushion", (sb) => sb.from("pf_settings").select("cushion_cents").eq("id", 1).single());
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
@@ -74,10 +75,11 @@ export default function Money() {
   const list = funds.data ?? [];
   const fundById = new Map(list.map((f) => [f.id, f]));
   const own = list.filter((f) => f.saving || f.personal || f.slug === "subs");
-  // The emergency cushion is 6 months of everyday spending (not savings set-asides) unless they set their own amount.
-  const monthSpend = (fm.data ?? []).filter((f) => f.slug !== "save" && !list.find((x) => x.id === f.fund_id)?.saving).reduce((t, f) => t + f.budget_cents, 0);
-  const cushionSet = settings.data?.cushion_cents ?? 0;
-  const cushion = cushionSet || 6 * monthSpend;
+  // Emergency savings (a Saving up goal) is what savings holds back: 6 months of spending unless they set their own amount.
+  const emergency = list.find((f) => f.slug === "emergency");
+  const spend = monthSpend(fm.data ?? [], list);
+  const cushionSet = emergency?.goal_cents ?? 0;
+  const cushion = emergencyTarget(emergency, spend);
 
   const all = accts.data ?? [];
   const checking = all.filter((a) => a.kind === "checking");
@@ -107,7 +109,7 @@ export default function Money() {
       badge: f.goal_cents && cents >= f.goal_cents ? { text: "Goal reached ✓", tone: "good" } : undefined };
   };
   const heldJob = (f: Fund): Job => ({ key: f.id, icon: f.icon ?? "🐣", name: f.name, cents: Math.max(0, held.data?.find((h) => h.fund_id === f.id)?.balance_cents ?? 0), fund: f, note: "Held for her, not ours to spend" });
-  const goals = list.filter((f) => f.saving);
+  const goals = list.filter((f) => f.saving && f.slug !== "emergency");
   const helds = list.filter((f) => f.kind === "held");
   const keptIn = (w: Where) => [...goals.filter((f) => f.kept_in === w).map(goalJob), ...helds.filter((f) => f.kept_in === w).map(heldJob)];
   const personalJobs: Job[] = list.filter((f) => f.personal).map((f) => {
@@ -119,15 +121,19 @@ export default function Money() {
     return { key: b.fund_id, icon: f?.icon ?? "🔄", name: f?.name ?? "Subscriptions", cents: Math.max(0, b.carried_cents + b.budget_cents - b.spent_cents), note: "This month's plus what it kept for yearly renewals" };
   }).filter((j) => j.cents > 0);
 
+  // Set aside (or given) to emergency savings this month but not moved over yet.
+  const emRow = (fm.data ?? []).find((f) => f.slug === "emergency");
+  const toMove: Job[] = emergency && emRow && emRow.budget_cents > emRow.spent_cents
+    ? [{ key: emergency.id, icon: emergency.icon ?? "🛟", name: emergency.name, cents: emRow.budget_cents - emRow.spent_cents, note: "Still to move to savings. Sort the transfer to Emergency savings." }] : [];
   const checkingGroups: [string, Job[]][] = [
-    ["Card to pay off", cardJobs], ["Left this month in each fund", fundJobs], ["Saving up", keptIn("checking")],
+    ["Card to pay off", cardJobs], ["Left this month in each fund", fundJobs], ["To move to savings", toMove], ["Saving up", keptIn("checking")],
     ["Personal money", personalJobs], ["Subscriptions", subsJobs],
   ];
   const savingsGroups: [string, Job[]][] = [["Saving up", keptIn("savings")]];
   const checkingJobs = checkingGroups.reduce((t, [, js]) => t + sum(js), 0);
   const savingsJobs = savingsGroups.reduce((t, [, js]) => t + sum(js), 0) + cushion;
   // Savings fills its goals first, then the cushion; a cushion still being built isn't "short", just growing.
-  const cushionHave = Math.max(0, Math.min(cushion, total(savings) - (savingsJobs - cushion)));
+  const cushionHave = emergencySaved(total(savings), savingsJobs - cushion, cushion);
   const free = { checking: total(checking) - checkingJobs, savings: total(savings) - savingsJobs };
 
   const missing = [...checking, ...savings, ...all.filter((a) => a.kind === "card")].filter((a) => a.typed_cents === null);
@@ -142,10 +148,10 @@ export default function Money() {
   const answer = (() => {
     if (want <= 0) return null;
     const f = free[from], o = Math.max(0, free[other]);
-    if (want <= f) return { ok: true, head: `${label ? `${label}: yes` : "Yes"}, that fits ✓`, sub: `Every fund, goal${from === "savings" ? " and the emergency cushion" : ""} stays whole. ${money(f - want, true)} in ${from} still has no job afterward.` };
+    if (want <= f) return { ok: true, head: `${label ? `${label}: yes` : "Yes"}, that fits ✓`, sub: `Every fund, goal${from === "savings" ? " and the emergency savings" : ""} stays whole. ${money(f - want, true)} in ${from} still has no job afterward.` };
     const short = want - Math.max(0, f);
     const dips = from === "savings"
-      ? (short <= cushionHave ? `the emergency cushion you're building (${money(short, true)})` : `the emergency cushion${keptIn("savings").length ? " and saving goals" : ""}`)
+      ? (short <= cushionHave ? `the emergency savings you're building (${money(short, true)})` : `the emergency savings${keptIn("savings").length ? " and saving goals" : ""}`)
       : "money already set aside for this month's funds, bills and goals";
     const tips = [
       o >= want ? `${Where(other)} has ${money(o, true)} with no job, enough for all of it.`
@@ -162,10 +168,23 @@ export default function Money() {
     toast(`${f.name} now counts in ${w}`); funds.reload(); refreshAll();
   }
   async function saveCushion(cents: number) {
-    const { error } = await supabase().from("pf_settings").update({ cushion_cents: Math.max(0, cents) }).eq("id", 1);
+    if (!emergency) return;
+    const { error } = await supabase().from("pf_funds").update({ goal_cents: cents > 0 ? cents : null }).eq("id", emergency.id);
     if (error) return toast(error.message);
-    setCushionEdit(null); settings.reload();
+    setCushionEdit(null); funds.reload(); refreshAll();
   }
+
+  // A suggested split of money with no job, down "Where extra money goes" (each up to its limit, and a goal up to what it still needs).
+  const plan = (w: Where): { fund: Fund; cents: number }[] => {
+    let left = Math.floor(Math.max(0, free[w]) / 100) * 100;
+    return targets(list).filter((f) => w === "checking" || (f.saving && f.kept_in === "savings" && f.slug !== "emergency")).map((f) => {
+      const room = f.slug === "emergency" ? Math.max(0, cushion - cushionHave - sum(toMove))
+        : f.saving && f.goal_cents ? Math.max(0, f.goal_cents - (goalJob(f).cents)) : Number.MAX_SAFE_INTEGER;
+      const cents = Math.floor(Math.min(left, room, f.spare_cap_cents ?? Number.MAX_SAFE_INTEGER) / 100) * 100;
+      left -= cents;
+      return { fund: f, cents };
+    });
+  };
 
   const jobRow = (j: Job, where?: Where) => (
     <div key={j.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
@@ -202,12 +221,12 @@ export default function Money() {
         ))}
         {w === "savings" && (
           <div>
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 2 }}>Emergency cushion</div>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 2 }}>Emergency savings (6 months)</div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
               <span style={{ fontSize: 20, width: 26, textAlign: "center" }}>🛟</span>
               <div style={{ flex: 1 }}>
                 {cushionEdit === null ? <div style={{ display: "grid", gap: 4 }}>
-                    <div className="small muted">{cushionSet ? "Your own amount" : `6 months of our spending (${money(monthSpend, true)} a month), in case of a job loss`} · {cushionHave >= cushion ? "Full ✓" : `building up: ${money(cushionHave, true)} so far, ${money(cushion - cushionHave, true)} to go`} <button className="btn ghost sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setCushionEdit(String(Math.round(cushion / 100)))}>Change</button></div>
+                    <div className="small muted">{cushionSet ? "Your own goal" : `6 months of our spending (${money(spend, true)} a month), in case of a job loss`} · {cushionHave >= cushion ? "Full ✓" : `building up: ${money(cushionHave, true)} so far, ${money(cushion - cushionHave, true)} to go`} <button className="btn ghost sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setCushionEdit(String(Math.round(cushion / 100)))}>Change</button></div>
                     {cushion > 0 && <div style={{ height: 8, borderRadius: 4, background: "var(--gry-s)" }}><div style={{ width: `${Math.min(100, (100 * cushionHave) / cushion)}%`, height: "100%", borderRadius: 4, background: "var(--grn)" }} /></div>}
                   </div>
                   : <div style={{ display: "grid", gap: 6 }}>
@@ -225,7 +244,7 @@ export default function Money() {
         )}
         <div style={{ borderTop: "2px solid var(--ink)", paddingTop: 10, display: "grid", gap: 6 }}>
           {w === "savings" && f < 0 && total(accts) >= jobsTotal - cushion ? (
-            <div><b>Nothing free yet: savings is building the cushion</b><div className="small muted">{money(cushion - cushionHave, true)} to go. Until it&apos;s full, every savings dollar has a job.</div></div>
+            <div><b>Nothing free yet: savings is building the emergency savings</b><div className="small muted">{money(cushion - cushionHave, true)} to go. Until it&apos;s full, every savings dollar has a job.</div></div>
           ) : f >= 0 ? (
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 180 }}><b>{money(f, true)} hasn&apos;t been given a job yet</b><div className="small muted">Every job above is covered. This isn&apos;t extra for any fund to spend.</div></div>
@@ -260,7 +279,7 @@ export default function Money() {
             <div className="small">{answer.sub}</div>
           </div>
         )}
-        {!answer && <div className="small">Type an amount. Only money with no job counts, so the answer never borrows from a fund, a goal or the cushion.</div>}
+        {!answer && <div className="small">Type an amount. Only money with no job counts, so the answer never borrows from a fund, a goal or the emergency savings.</div>}
       </div>
 
       {(stale.length > 0 || missing.length > 0) && (
@@ -278,46 +297,52 @@ export default function Money() {
       )}
       <p className="small muted">Investments and the AIMS account aren&apos;t counted here. Each fund is judged on its own on the Budget tab.</p>
 
-      {assign && <AssignSheet where={assign} free={free[assign]} month={month} cushion={cushion}
-        options={[...goals.filter((g) => g.kept_in === assign), ...(assign === "checking" ? list.filter((f) => f.slug === "save") : [])]}
-        onCushion={(c) => saveCushion(cushion + c).then(() => setAssign(null))} onClose={() => setAssign(null)} />}
+      {assign && <AssignSheet where={assign} free={free[assign]} month={month} plan={plan(assign)} all={list.filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs" && (assign === "checking" || (f.saving && f.kept_in === "savings" && f.slug !== "emergency")))} onClose={() => setAssign(null)} />}
     </>
   );
 }
 
-// Money with no job goes to a saving goal, to Savings (from checking) or the cushion (in savings).
-function AssignSheet({ where, free, month, cushion, options, onCushion, onClose }: {
-  where: Where; free: number; month: string; cushion: number; options: Fund[]; onCushion: (cents: number) => Promise<void>; onClose: () => void;
-}) {
-  const [to, setTo] = useState(options[0]?.id ?? (where === "savings" ? "cushion" : ""));
-  const [amt, setAmt] = useState(String(Math.floor(free / 500) * 5));
+// Money with no job gets a job: the plan follows "Where extra money goes"; every amount can be changed.
+function AssignSheet({ where, free, month, plan, all, onClose }: { where: Where; free: number; month: string; plan: { fund: Fund; cents: number }[]; all: Fund[]; onClose: () => void }) {
+  const [amts, setAmts] = useState<Record<string, string>>(Object.fromEntries(plan.map((p) => [p.fund.id, p.cents ? String(p.cents / 100) : ""])));
+  const [other, setOther] = useState("");
   const [busy, setBusy] = useState(false);
-  const cents = toCents(amt);
+  const rows = [...plan.map((p) => p.fund), ...(other && !plan.some((p) => p.fund.id === other) ? all.filter((f) => f.id === other) : [])];
+  const chosen = rows.map((f) => ({ f, cents: toCents(amts[f.id] ?? "") })).filter((x) => x.cents > 0);
+  const totalC = chosen.reduce((t, x) => t + x.cents, 0);
   async function save() {
-    if (!to || cents <= 0) return toast("Pick where it goes and an amount");
-    if (cents > free) return toast(`Only ${money(free, true)} has no job`);
+    if (!chosen.length) return toast("Add an amount");
+    if (totalC > free) return toast(`Only ${money(free, true)} has no job`);
     setBusy(true);
-    if (to === "cushion") { await onCushion(cents); setBusy(false); return; }
-    const { error } = await supabase().rpc("pf_assign_money", { p_month: month, p_fund: to, p_cents: cents, p_note: null });
+    for (const x of chosen) {
+      const { error } = await supabase().rpc("pf_assign_money", { p_month: month, p_fund: x.f.id, p_cents: x.cents, p_note: null });
+      if (error) { setBusy(false); toast(error.message); refreshAll(); return; }
+    }
     setBusy(false);
-    if (error) return toast(error.message);
-    toast(`${money(cents, true)} now has a job`); refreshAll(); onClose();
+    toast(chosen.some((x) => x.f.slug === "emergency" || x.f.slug === "save") ? `${money(totalC, true)} has a job. Move the savings part over when you can.` : `${money(totalC, true)} has a job`);
+    refreshAll(); onClose();
   }
   return (
     <div className="scrim center" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <header><h2>Give it a job</h2><button className="btn ghost sm" onClick={onClose}>Close</button></header>
         <div className="body">
-          <div className="small muted">{money(free, true)} in {where} has no job. It can go toward something you&apos;re saving for{where === "checking" ? ", or be moved to savings" : ", or the emergency cushion"}.</div>
-          <label className="small">Where it goes
-            <select className="input" value={to} onChange={(e) => setTo(e.target.value)}>
-              {options.map((f) => <option key={f.id} value={f.id}>{f.icon} {f.name}{f.slug === "save" ? " (move it to savings)" : ""}</option>)}
-              {where === "savings" && <option value="cushion">🛟 Emergency cushion (now {money(cushion, true)})</option>}
+          <div className="small muted">{money(free, true)} in {where} has no job. Here&apos;s where it would go, following <Link href="/budget/plan/">Where extra money goes</Link>. Change any amount.</div>
+          {rows.map((f) => (
+            <label key={f.id} className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ flex: 1 }}>{f.icon} {f.name}{f.slug === "emergency" && where === "checking" ? " (move it to savings)" : ""}</span>
+              <input className="input num" style={{ width: 110 }} inputMode="decimal" placeholder="$0" value={amts[f.id] ?? ""} onChange={(e) => setAmts({ ...amts, [f.id]: e.target.value })} />
+            </label>
+          ))}
+          <label className="small">Somewhere else
+            <select className="input" value={other} onChange={(e) => setOther(e.target.value)}>
+              <option value="">Pick a fund or goal…</option>
+              {all.filter((f) => !plan.some((p) => p.fund.id === f.id)).map((f) => <option key={f.id} value={f.id}>{f.icon} {f.name}</option>)}
             </select>
           </label>
-          <label className="small">Amount<input className="input num" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="$0" /></label>
+          <div className="small muted num">{money(totalC, true)} of {money(free, true)}{totalC < free ? ` · ${money(free - totalC, true)} stays without a job` : ""}</div>
         </div>
-        <footer><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>Give {cents > 0 ? money(cents, true) : ""} a job</button></footer>
+        <footer><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy || !totalC} onClick={save}>Give {totalC > 0 ? money(totalC, true) : ""} a job</button></footer>
       </div>
     </div>
   );
