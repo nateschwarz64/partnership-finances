@@ -153,6 +153,7 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
 // Budget: the gift cards waiting to be used, so they get spent instead of forgotten in a drawer.
 export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChange: () => void }) {
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(false); // folded by default: just the total, tap to see the cards
   const unused = cards.filter((c) => !c.used_up_on);
   const total = unused.reduce((t, c) => t + leftOn(c), 0);
   async function usedUp(c: GiftCard) {
@@ -162,10 +163,12 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
   }
   return (
     <div className="card row-list">
-      <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <div><b>🎁 Gift cards to use</b><div className="sub">{unused.length ? `${money(total, true)} on ${unused.length} card${unused.length === 1 ? "" : "s"}. Use these before spending from a fund.` : "None waiting. Log one when it comes in."}</div></div>
-        <button className="btn ghost sm" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Log a gift card"}</button>
-      </div>
+      <button className="li linklike" style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, textAlign: "left" }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <div className="grow"><b>🎁 Gift cards to use</b><div className="sub">{unused.length ? `${money(total, true)} on ${unused.length} card${unused.length === 1 ? "" : "s"}${open ? ". Use these before spending from a fund." : ""}` : "None waiting. Tap to log one."}</div></div>
+        <span className="muted">{open ? "▾" : "›"}</span>
+      </button>
+      {open && <>
+      <div className="li"><button className="btn ghost sm" onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Log a gift card"}</button></div>
       {adding && <div className="li"><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) onChange(); }} /></div>}
       {byKind(unused).map((g) => [
         <div key={g.kind} className="li small" style={{ fontWeight: 700, background: "var(--gry-s)" }}>{g.label} · {money(g.cards.reduce((t, c) => t + leftOn(c), 0))}</div>,
@@ -178,6 +181,7 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
         </div>
       ))])}
       <Link href="/partners/gift-cards/" className="li muted small">All gift cards and thank-yous ›</Link>
+      </>}
     </div>
   );
 }
