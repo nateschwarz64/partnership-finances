@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
@@ -7,7 +7,8 @@ import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
 type Source = { id: string; name: string; kind: "salary" | "housing_allowance" | "other"; monthly_gross_cents: number; person: string | null; notes: string | null; sort: number };
 type Tx = { amount_cents: number; month: string; fund: { slug: string; name: string; kind: string; sort: number } | null; category: { name: string } | null };
 type Acct = { id: string; name: string; kind: string; balance_cents: number | null; balance_on: string | null };
-type Household = { household_size: number | null; household_notes: string | null; support_goal_cents: number };
+type Household = { household_size: number | null; household_notes: string | null; support_goal_cents: number; tax_children: number };
+type TaxEstimate = { year: number; pay_cents: number; housing_cents: number; std_deduction_cents: number; taxable_cents: number; federal_before_credit_cents: number; children: number; child_credit_cents: number; federal_cents: number; state_cents: number; total_cents: number; monthly_cents: number; federal_quarter_cents: number; state_quarter_cents: number };
 const KIND_LABEL = { salary: "Salary", housing_allowance: "Housing allowance", other: "Other" };
 // Funds whose categories matter in a benefits interview (shelter, utilities, insurance, medical, childcare).
 const DETAIL_FUNDS = ["house", "health", "insur"];
@@ -18,7 +19,7 @@ export function Overview() {
   const from = addMonths(thisMonth, -3), to = addMonths(thisMonth, -1);
   const [editing, setEditing] = useState(false);
   const sources = useQuery<Source[]>("income_sources", (sb) => sb.from("pf_income_sources").select("*").is("archived_at", null).order("sort").order("created_at"));
-  const hh = useQuery<Household>("household", (sb) => sb.from("pf_settings").select("household_size,household_notes,support_goal_cents").eq("id", 1).single());
+  const hh = useQuery<Household>("household", (sb) => sb.from("pf_settings").select("household_size,household_notes,support_goal_cents,tax_children").eq("id", 1).single());
   const accts = useQuery<Acct[]>("accounts_bal", (sb) => sb.from("pf_accounts").select("id,name,kind,balance_cents,balance_on").is("archived_at", null).order("sort"));
   const txs = useQuery<Tx[]>(`overview_tx:${from}`, (sb) => sb.from("pf_transactions")
     .select("amount_cents,month,fund:pf_funds!pf_transactions_fund_id_fkey(slug,name,kind,sort),category:pf_categories!pf_transactions_category_id_fkey(name)")
@@ -33,6 +34,14 @@ export function Overview() {
     const list = [...by.entries()].sort((a, b) => a[1].sort - b[1].sort).map(([n, x]) => [n, x.total / months.length] as [string, number]);
     return { months: months.length, list, total: list.reduce((s, [, v]) => s + v, 0) };
   }, [ubills.data]);
+  const tax = useQuery<TaxEstimate>("tax_estimate", (sb) => sb.rpc("pf_tax_estimate"));
+  const taxFund = useQuery<{ monthly_budget_cents: number } | null>("tax_fund", (sb) => sb.from("pf_funds").select("monthly_budget_cents").eq("slug", "taxes").is("archived_at", null).maybeSingle());
+  // A new tax year (January) changes the estimate with nothing else edited: bring the Taxes fund along.
+  useEffect(() => {
+    if (!tax.data || !taxFund.data || taxFund.data.monthly_budget_cents === tax.data.monthly_cents) return;
+    (async () => { const { error } = await supabase().rpc("pf_refresh_taxes"); if (!error) taxFund.reload(); })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tax.data, taxFund.data]);
   const gifts = useQuery<{ amount_cents: number }[]>(`gifts3:${from}`, (sb) => sb.from("pf_gifts").select("amount_cents").gte("gift_date", from).lt("gift_date", thisMonth));
 
   const costs = useMemo(() => {
@@ -63,17 +72,17 @@ export function Overview() {
     const sb = supabase();
     const { error } = s.id ? await sb.from("pf_income_sources").update(s).eq("id", s.id) : await sb.from("pf_income_sources").insert(s);
     if (error) return toast(error.message);
-    sources.reload();
+    sources.reload(); tax.reload(); taxFund.reload();
   }
   async function removeSource(id: string) {
     const { error } = await supabase().from("pf_income_sources").update({ archived_at: new Date().toISOString() }).eq("id", id);
     if (error) return toast(error.message);
-    sources.reload();
+    sources.reload(); tax.reload(); taxFund.reload();
   }
   async function saveHousehold(patch: Partial<Household>) {
     const { error } = await supabase().from("pf_settings").update(patch).eq("id", 1);
     if (error) return toast(error.message);
-    hh.reload();
+    hh.reload(); tax.reload(); taxFund.reload();
   }
 
   return (
@@ -125,6 +134,8 @@ export function Overview() {
         </table>
       </section>
 
+      {tax.data && src.length > 0 && <TaxCard t={tax.data} editing={editing} onKids={(n) => saveHousehold({ tax_children: n })} />}
+
       <section className="card ov">
         <h2>Monthly spending (3-month average)</h2>
         <table className="ov-table">
@@ -171,6 +182,36 @@ export function Overview() {
         <p className="small muted">Partner gifts go to the ministry account, which pays the salary above. They aren&apos;t paid to us directly.</p>
       </section>
     </div>
+  );
+}
+
+// Income tax we pay ourselves (nothing is taken out of the paycheck): worked out from the pay above, not the housing allowance.
+function TaxCard({ t, editing, onKids }: { t: TaxEstimate; editing: boolean; onKids: (n: number) => void }) {
+  return (
+    <section className="card ov">
+      <h2>Taxes to set aside ({t.year} estimate)</h2>
+      <table className="ov-table">
+        <tbody>
+          <tr><td>Pay for the year</td><td className="num r">{money(t.pay_cents, true)}</td></tr>
+          {t.housing_cents > 0 && <tr><td className="muted">Housing allowance (no income tax on it)</td><td className="num r muted">{money(t.housing_cents, true)}</td></tr>}
+          <tr><td>Standard deduction (married, filing together)</td><td className="num r">−{money(t.std_deduction_cents, true)}</td></tr>
+          <tr><td>Taxed on</td><td className="num r">{money(t.taxable_cents, true)}</td></tr>
+          <tr><td>Federal tax</td><td className="num r">{money(t.federal_before_credit_cents, true)}</td></tr>
+          <tr><td>
+            Child tax credit{editing
+              ? <> for <input className="input num" style={{ width: 60, display: "inline-block" }} type="number" min={0} max={20} defaultValue={t.children} onBlur={(e) => { const n = Math.max(0, Math.min(20, Math.round(Number(e.target.value) || 0))); if (n !== t.children) onKids(n); }} /> children under 17</>
+              : ` (${t.children} ${t.children === 1 ? "child" : "children"} under 17)`}
+          </td><td className="num r">−{money(t.child_credit_cents, true)}</td></tr>
+          <tr><td>Colorado tax</td><td className="num r">{money(t.state_cents, true)}</td></tr>
+        </tbody>
+        <tfoot>
+          <tr className="tot"><td>Taxes for the year</td><td className="num r">{money(t.total_cents, true)}</td></tr>
+          <tr className="tot"><td>Set aside each month</td><td className="num r">{money(t.monthly_cents)}</td></tr>
+          <tr><td className="muted">Each payment (Apr 15, Jun 15, Sep 15, Jan 15)</td><td className="num r muted">{money(t.federal_quarter_cents)} federal + {money(t.state_quarter_cents)} Colorado</td></tr>
+        </tfoot>
+      </table>
+      <p className="small muted">The 🧾 Taxes fund in Budget sets this aside for you and follows your pay. It&apos;s an estimate, so have a tax pro check it once a year.</p>
+    </section>
   );
 }
 
