@@ -201,7 +201,7 @@ export function GiftCardHint({ cards, slug }: { cards: GiftCard[]; slug: string 
   const total = mine.reduce((t, c) => t + leftOn(c), 0);
   return (
     <Link href="/partners/gift-cards/" className="small" style={{ display: "block", color: "inherit", background: "var(--gry-s)", borderRadius: 8, padding: "6px 10px" }}>
-      🎁 <b>{money(total)}</b> in gift cards you can use here: {mine.map((c) => `${c.store}${c.last4 ? ` ••${c.last4}` : ""} ${money(leftOn(c), true)}`).join(" · ")}
+      🎁 <b>{money(total, true)}</b> in gift cards you can use here · {mine.length} card{mine.length === 1 ? "" : "s"} ›
     </Link>
   );
 }
