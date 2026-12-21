@@ -6,6 +6,7 @@ import { localToday, shortDate } from "@/lib/format";
 import { SnapReceipt } from "@/components/Receipts";
 import { Overview } from "@/components/Overview";
 import { Icon } from "@/components/Icon";
+import { isShowing, whenText, type Reminder } from "@/lib/reminders";
 
 type Counts = { to_sort: number; review: number; thank: number; flagged: number };
 // last = newest purchase; upto = the later of that and the day the account was last brought in.
@@ -39,6 +40,8 @@ export default function Home() {
         })));
     return { data: rows.filter((r) => r.last), error: null };
   });
+  // Renewals and other dated reminders whose heads-up has started.
+  const reminders = useQuery<Reminder[]>("home_reminders", (sb) => sb.from("pf_reminders").select("*").is("done_on", null).order("due_on"));
   const behind = (latest.data ?? []).filter((r) => daysAgo(r.upto) >= STALE_DAYS).sort((a, b) => a.upto.localeCompare(b.upto));
   // For an account that simply had no purchases lately.
   async function markUpToDate(id: string) {
@@ -53,6 +56,7 @@ export default function Home() {
     c.data?.thank ? { t: `Send ${c.data.thank} thank-you${c.data.thank === 1 ? "" : "s"} for baby gifts`, s: "Gifts for her savings that haven't been thanked yet.", h: "/budget/held/", icon: "heart", tile: "b-lav" } : null,
     c.data?.flagged ? { t: `Look at ${c.data.flagged} flagged purchase${c.data.flagged === 1 ? "" : "s"}`, s: "Ones you marked to come back to.", h: "/budget/purchases/?flagged=1", icon: "flag", tile: "b-butter" } : null,
     c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/repeats/", icon: "repeat", tile: "b-euc" } : null,
+    ...(reminders.data ?? []).filter(isShowing).map((r) => ({ t: r.title, s: whenText(r.due_on), h: "/more/reminders/", icon: "clock", tile: "b-lav" })),
   ].filter(Boolean) as Step[];
   const now = new Date();
   const hour = now.getHours();

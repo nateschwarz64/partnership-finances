@@ -72,3 +72,11 @@ function title(s: string) {
   return s.toLowerCase().replace(/\b([a-z])([a-z']*)/g, (_, a: string, b: string) => a.toUpperCase() + b)
     .replace(/\bCo\b$/, "Co.");
 }
+
+// Accept "xfinity.com" as well as a full link; only http(s) links are kept.
+export function cleanUrl(u?: string | null) {
+  const t = u?.trim(); if (!t) return null;
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  try { const x = new URL(full); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; }
+}
+export function siteName(u?: string | null) { const c = cleanUrl(u); return c ? new URL(c).hostname.replace(/^www\./, "") : ""; }

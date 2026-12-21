@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, useQuery } from "@/lib/data";
-import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
+import { addMonths, cleanUrl, money, monthKey, monthLabel, siteName } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
@@ -190,11 +190,3 @@ export default function Bills() {
 }
 
 function ordinal(n: number) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
-
-// Accept "xfinity.com" as well as a full link; only http(s) links are kept.
-function cleanUrl(u?: string | null) {
-  const t = u?.trim(); if (!t) return null;
-  const full = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
-  try { const x = new URL(full); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch { return null; }
-}
-function siteName(u?: string | null) { const c = cleanUrl(u); return c ? new URL(c).hostname.replace(/^www\./, "") : ""; }
