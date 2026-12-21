@@ -126,7 +126,7 @@ export default function Budget() {
         <div className="banner"><b>{waiting.data} to sort</b><span className="sub">Sort these first so every fund is up to date.</span><Link className="btn sm" href="/budget/sort/">Sort now</Link></div>
       )}
 
-      <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+      <div className="stack">
         {paces.map(({ f, p }) => <Fragment key={f.fund_id}><FundCard f={f} p={p} fit={checkup(history.get(f.fund_id) ?? [])} pacePct={current ? Math.round((100 * elapsed) / days) : 0} current={current}
           need={needOf(f, p)}
           onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
@@ -157,7 +157,7 @@ export default function Budget() {
         <button className="btn sm" onClick={() => setGoalEdit({})}>+ Saving goal</button>
       </div>
       {goals.length ? (
-        <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+        <div className="stack">
           {goals.map((g) => g.slug === "emergency"
             ? <EmergencyCard key={g.id} f={g} month={month} fm={(all.data ?? []).filter((x) => x.month === month)} funds={fundList.data ?? []} goalBal={goalBal.data ?? []} onEdit={() => setGoalEdit(g)} />
             : <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
