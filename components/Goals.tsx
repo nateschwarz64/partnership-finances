@@ -106,13 +106,15 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
     const monthlyC = Math.round(parseFloat((monthly || String(suggest)).replace(/[$,]/g, "") || "0") * 100);
     if (!name.trim()) return toast("Give it a name");
     const emergency = fund?.slug === "emergency";
-    if (!goalC && !monthlyC && !emergency) return toast("Add a goal or a monthly amount");
+    const taxes = fund?.slug === "taxes";
+    if (!goalC && !monthlyC && !emergency && !taxes) return toast("Add a goal or a monthly amount");
     setBusy(true);
     const sb = supabase();
     const row = { name: name.trim(), icon: icon || "🎯", goal_cents: goalC || null, opens_month: anyTime || emergency ? null : opens, monthly_budget_cents: monthlyC, carry_over: true, saving: true, kind: "spending" };
     let id = fund?.id;
     if (id) {
-      const { error } = await sb.from("pf_funds").update(row).eq("id", id);
+      // The Taxes amount follows the pay on Overview, so editing here only renames it.
+      const { error } = await sb.from("pf_funds").update(taxes ? { name: row.name, icon: row.icon } : row).eq("id", id);
       if (error) { setBusy(false); return toast(error.message); }
     } else {
       const slug = `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -147,13 +149,14 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
             <label className="small" style={{ width: 70 }}>Icon<input className="input" value={icon} onChange={(e) => setIcon(e.target.value)} /></label>
             <label className="small" style={{ flex: 1 }}>Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Christmas" /></label>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          {fund?.slug !== "taxes" && <div style={{ display: "flex", gap: 8 }}>
             <label className="small" style={{ flex: 1 }}>Goal <span className="muted">(optional)</span><input className="input num" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={fund?.slug === "emergency" ? "6 months of spending" : "$0"} /></label>
             {fund?.slug !== "emergency" && <label className="small" style={{ flex: 1 }}>Spend it in<select className="input" value={opens} onChange={(e) => setOpens(+e.target.value)}>
               <option value={0}>Any time</option>
               {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>}
-          </div>
-          <label className="small">Set aside each month<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder={suggest ? `$${suggest} (suggested)` : "$0"} /></label>
+          </div>}
+          {fund?.slug === "taxes" ? <div className="small muted">What it sets aside each month is worked out from your pay on Home › Our finances, and changes when your pay does.</div>
+          : <label className="small">Set aside each month<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder={suggest ? `$${suggest} (suggested)` : "$0"} /></label>}
           {!fund?.id && openNow && (
             <label className="small">It opens this month. How much can you spend on it this year?
               <input className="input num" inputMode="decimal" value={thisYear} onChange={(e) => setThisYear(e.target.value)} placeholder="$0" />
@@ -163,7 +166,7 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
           {fund?.slug === "emergency" ? <div className="small muted">Leave the goal blank to keep it at 6 months of spending, so it follows your budget. What you set aside each month is money to move from checking to savings.</div>
           : <div className="small muted">It never shows as running ahead. Spending from it early is fine: it just comes out of what&apos;s saved.</div>}
         </div>
-        <footer>{fund?.id && fund.slug !== "emergency" && <button className="btn" style={{ marginRight: "auto" }} onClick={remove}>Remove</button>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>Save</button></footer>
+        <footer>{fund?.id && fund.slug !== "emergency" && fund.slug !== "taxes" && <button className="btn" style={{ marginRight: "auto" }} onClick={remove}>Remove</button>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={busy} onClick={save}>Save</button></footer>
       </div>
     </div>
   );
