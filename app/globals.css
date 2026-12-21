@@ -104,6 +104,9 @@ a.block:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--in
 .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .g4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+/* Cards stacked tightly in columns: each is only as tall as it needs (order reads down each column). */
+.stack { columns: 320px; column-gap: 14px; }
+.stack > * { break-inside: avoid; margin-bottom: 14px; }
 .kpi { padding: 12px 14px; display: grid; gap: 2px; }
 .kpi .l { font-size: 12px; font-weight: 700; color: var(--muted); }
 .kpi .v { font-size: 28px; font-weight: 800; font-family: var(--font-head), var(--font-ui), sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
