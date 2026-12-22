@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import type { Account } from "@/lib/types";
 
 const KINDS = { checking: "Checking", savings: "Savings", card: "Credit card", investment: "Investment", loan: "Loan", other: "Other" };
@@ -20,21 +20,21 @@ export default function Accounts() {
     if (!patch) return;
     if (patch.last4 && !/^\d{3,4}$/.test(patch.last4)) return toast("Use the last 3 or 4 digits");
     const { error } = await supabase().from("pf_accounts").update({ ...patch, ...(patch.last4 !== undefined ? { last4: patch.last4 || null } : {}) }).eq("id", a.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast("Saved"); setEdit((e) => { const n = { ...e }; delete n[a.id]; return n; }); accts.reload();
   }
 
   async function add() {
     if (!newName.trim()) return;
     const { error } = await supabase().from("pf_accounts").insert({ name: newName.trim(), kind: newKind, sort: (accts.data?.length ?? 0) + 1 });
-    if (error) return toast(error.message.includes("duplicate") ? "There's already an account with that name" : error.message);
+    if (error) return error.code === "23505" ? toast("There's already an account with that name") : toastError(error);
     setNewName(""); accts.reload();
   }
   // Removing hides the account; its past purchases stay in the budget.
   async function remove(a: Account) {
     if (!confirmRemove(a)) return;
     const { error } = await supabase().from("pf_accounts").update({ archived_at: new Date().toISOString(), name: `${a.name} (removed ${new Date().toISOString().slice(0, 10)})` }).eq("id", a.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`Removed ${a.name}`); accts.reload();
   }
 

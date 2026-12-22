@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toastError, useQuery } from "@/lib/data";
 import { money } from "@/lib/format";
 import { pname, type Household, type Partner } from "@/lib/partners";
 
@@ -42,6 +42,7 @@ export default function YearEnd() {
   }, [partners.data, gifts.data, baby.data, cards.data, hhs.data]);
   const doneSet = new Set((done.data ?? []).filter((d) => d.done_at).map((d) => d.partner_id));
   const isDone = (r: { ids: string[] }) => r.ids.some((id) => doneSet.has(id));
+  const loaded = partners.data && gifts.data && done.data;
   const sent = rows.filter(isDone).length;
   const noAddress = rows.filter((r) => !r.address?.trim()).length;
   const list = show === "todo" ? rows.filter((r) => !isDone(r)) : rows;
@@ -49,7 +50,7 @@ export default function YearEnd() {
   async function tick(r: { ids: string[] }) {
     const on = !isDone(r);
     const { error } = await supabase().from("pf_year_thanks").upsert(r.ids.map((pid) => ({ partner_id: pid, year, done_at: on ? new Date().toISOString() : null })), { onConflict: "partner_id,year" });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     done.reload();
   }
 
@@ -58,15 +59,15 @@ export default function YearEnd() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small no-print">‹ Partners</Link>
         <h1>{year} thank-yous</h1>
-        <p className="muted">{sent} of {rows.length} sent{noAddress ? ` · ${noAddress} need an address` : ""}</p>
+        <p className="muted">{!loaded ? "Checking…" : `${sent} of ${rows.length} sent`}{noAddress ? ` · ${noAddress} need an address` : ""}</p>
       </div>
         <div className="btn-row no-print"><button className="btn ghost sm" onClick={() => setYear(year - 1)}>‹ {year - 1}</button>{year < thisYear && <button className="btn ghost sm" onClick={() => setYear(year + 1)}>{year + 1} ›</button>}</div>
       </div>
       <div style={{ height: 10, background: "var(--line, #e5e7eb)", borderRadius: 6, overflow: "hidden" }} className="no-print">
         <div style={{ width: `${rows.length ? (100 * sent) / rows.length : 0}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
       <div className="btn-row no-print" style={{ flexWrap: "wrap" }}>
-        <button className={`btn sm ${show === "todo" ? "pri" : ""}`} onClick={() => setShow("todo")}>Still to send ({rows.length - sent})</button>
-        <button className={`btn sm ${show === "all" ? "pri" : ""}`} onClick={() => setShow("all")}>Everyone ({rows.length})</button>
+        <button className={`btn sm ${show === "todo" ? "pri" : ""}`} onClick={() => setShow("todo")}>Still to send{loaded ? ` (${rows.length - sent})` : ""}</button>
+        <button className={`btn sm ${show === "all" ? "pri" : ""}`} onClick={() => setShow("all")}>Everyone{loaded ? ` (${rows.length})` : ""}</button>
         <button className="btn ghost sm" onClick={() => window.print()}>Print list / envelopes</button>
       </div>
       <div className="card row-list">
@@ -84,7 +85,7 @@ export default function YearEnd() {
           );
         })}
         {gifts.data && !rows.length && <div className="li muted">No gifts recorded for {year}.</div>}
-        {rows.length > 0 && !list.length && <div className="li">All sent 🎉</div>}
+        {rows.length > 0 && done.data && !list.length && <div className="li">All sent 🎉</div>}
       </div>
     </>
   );

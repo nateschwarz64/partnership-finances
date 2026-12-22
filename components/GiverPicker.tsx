@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 
 type P = { id: string; first_name: string; last_name: string; is_org: boolean };
@@ -21,7 +21,7 @@ export function GiverPicker({ title, onDone }: { title: string; onDone: (g: Give
     setSaving(true);
     const { data, error } = await supabase().from("pf_partners").insert(row).select("id").single();
     setSaving(false);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`${name} added to your partners`); partners.reload(); refreshAll();
     onDone({ partner_id: data.id, giver: name });
   }

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { money } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 
@@ -24,7 +24,7 @@ export function MoveSheet({ title, intro, month, kind, from, to, fromId, toId, a
     setBusy(true);
     const { error } = await supabase().rpc("pf_move_money", { p_month: month, p_kind: kind, p_moves: [{ from: f, to: t, amount_cents: cents, note }] });
     setBusy(false);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     const name = (id: string) => [...from, ...to].find((o) => o.fund.id === id)?.fund.name;
     toast(`Moved ${money(cents, true)} from ${name(f)} to ${name(t)}`);
     refreshAll(); onClose();

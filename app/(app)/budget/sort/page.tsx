@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useMixedStores, useStoreNames } from "@/lib/stores";
 import { setFlag } from "@/lib/flags";
@@ -85,13 +85,13 @@ export default function Sort() {
     txs.set(all.filter((r) => !ids.includes(r.id) || !done).map((r) => (ids.includes(r.id) ? { ...r, fund_id: fundId, category_id: catId } : r)));
     setSel(new Set());
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
-    if (error) { toast(`Didn't save: ${error.message}`); txs.reload(); return; }
+    if (error) { toastError(error); txs.reload(); return; }
     if (ids.length > 1) toast(`Sorted ${ids.length}`);
     // Gifts set aside for someone: note who gave each one, for thank-yous.
     if (f?.kind === "held") {
       for (const r of all.filter((x) => ids.includes(x.id) && x.amount_cents > 0)) {
         const g = await askGiver(`Who gave the ${money(r.amount_cents)} (${shortDate(r.tx_date)})?`);
-        if (g) await supabase().from("pf_fund_gifts").insert({ fund_id: f.id, tx_id: r.id, giver: g.giver, partner_id: g.partner_id, amount_cents: r.amount_cents, gift_date: r.tx_date });
+        if (g) { const { error } = await supabase().from("pf_fund_gifts").insert({ fund_id: f.id, tx_id: r.id, giver: g.giver, partner_id: g.partner_id, amount_cents: r.amount_cents, gift_date: r.tx_date }); if (error) toastError(error); }
       }
     }
     refreshAll();
@@ -105,7 +105,7 @@ export default function Sort() {
   async function saveNote(id: string, note: string) {
     txs.set(all.map((r) => (r.id === id ? { ...r, note: note || null } : r)));
     const { error } = await supabase().from("pf_transactions").update({ note: note || null }).eq("id", id);
-    if (error) toast(`Didn't save the note: ${error.message}`);
+    if (error) toastError(error);
   }
 
   // Sorted-for-you grouped by store (A to Z), so each store is checked once.
@@ -121,19 +121,19 @@ export default function Sort() {
   async function undoAuto(r: Tx) {
     autos.set((autos.data ?? []).filter((x) => x.id !== r.id));
     const { error } = await supabase().from("pf_transactions").update({ fund_id: null, category_id: null, status: "to_sort", auto_sorted: false }).eq("id", r.id);
-    if (error) { toast(error.message); autos.reload(); } else { toast("Back in To sort"); refreshAll(); }
+    if (error) { toastError(error); autos.reload(); } else { toast("Back in To sort"); refreshAll(); }
   }
   async function changeAuto(r: Tx | Tx[], fundId: string, catId: string | null) {
     const ids = (Array.isArray(r) ? r : [r]).map((x) => x.id);
     autos.set((autos.data ?? []).filter((x) => !ids.includes(x.id)));
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fundId, p_category: catId });
-    if (error) { toast(error.message); autos.reload(); } else { toast("Changed"); refreshAll(); }
+    if (error) { toastError(error); autos.reload(); } else { toast("Changed"); refreshAll(); }
   }
   async function autosLookGood(only?: string[]) {
     const ids = only ?? (autos.data ?? []).map((r) => r.id);
     autos.set((autos.data ?? []).filter((r) => !ids.includes(r.id)));
     const { error } = await supabase().from("pf_transactions").update({ auto_sorted: false }).in("id", ids);
-    if (error) { toast(error.message); autos.reload(); } else toast("Thanks! Those are all set.");
+    if (error) { toastError(error); autos.reload(); } else toast("Thanks! Those are all set.");
   }
 
   async function acceptGuesses() {
@@ -149,7 +149,7 @@ export default function Sort() {
   async function addCategory() {
     if (!fund || !newCat.trim()) return;
     const { data, error } = await supabase().from("pf_categories").insert({ fund_id: fund, name: newCat.trim() }).select().single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     cats.set([...(cats.data ?? []), data as Category]);
     setNewCat("");
     if (sel.size) apply([...sel], fund, (data as Category).id);
@@ -158,13 +158,13 @@ export default function Sort() {
   async function notRepeat(r: Tx) {
     txs.set(all.map((x) => (x.id === r.id ? { ...x, status: "to_sort", duplicate_of: null } : x)));
     const { error } = await supabase().from("pf_transactions").update({ status: "to_sort", duplicate_of: null }).eq("id", r.id);
-    if (error) { toast(error.message); txs.reload(); } else toast("Not a repeat. Sort it like any other");
+    if (error) { toastError(error); txs.reload(); } else toast("Not a repeat. Sort it like any other");
   }
 
   async function dropRepeat(id: string) {
     txs.set(all.filter((r) => r.id !== id));
     const { error } = await supabase().from("pf_transactions").delete().eq("id", id);
-    if (error) { toast(error.message); txs.reload(); } else toast("Removed the repeat");
+    if (error) { toastError(error); txs.reload(); } else toast("Removed the repeat");
   }
 
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -174,7 +174,7 @@ export default function Sort() {
   return (
     <>
       <div className="page-head">
-        <div><h1>To sort</h1><p className="muted">{rows.length ? `${rows.length} waiting` : "All caught up"}</p></div>
+        <div><h1>To sort</h1><p className="muted">{rows.length ? `${rows.length} waiting` : txs.data ? "All caught up" : "Checking…"}</p></div>
         {rows.length > 0 && <div className="btn-row">
           <button className={`btn sm ${mode === "swipe" ? "pri" : ""}`} onClick={() => setMode("swipe")}>Swipe</button>
           <button className={`btn sm ${mode === "table" ? "pri" : ""}`} onClick={() => setMode("table")}>Table</button>
@@ -298,7 +298,7 @@ export default function Sort() {
             ))}
           </tbody>
         </table>
-        {!rows.length && !party && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
+        {txs.data && !rows.length && !party && <div className="empty"><b>Nothing to sort</b>New purchases show up here as alert emails arrive.</div>}
       </div>}
       {splitting && <SplitSheet tx={splitting} receipt={receiptFor.get(splitting.id) ?? null} funds={funds.data ?? []} cats={cats.data ?? []} onClose={() => setSplitting(null)}
         onDone={() => { txs.set(all.filter((r) => r.id !== splitting.id)); setSplitting(null); refreshAll(); }} />}

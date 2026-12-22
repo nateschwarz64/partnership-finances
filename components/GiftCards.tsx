@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { today } from "@/lib/partners";
 import { GiverPicker } from "@/components/GiverPicker";
@@ -39,7 +39,7 @@ async function spendSome(c: GiftCard, onChange: () => void) {
   if (!(cents > 0)) return toast("Type the amount you spent, e.g. 12.50");
   const left = Math.max(0, leftOn(c) - cents);
   const { error } = await supabase().from("pf_gift_cards").update({ left_cents: left, used_up_on: left === 0 ? today() : null }).eq("id", c.id);
-  if (error) return toast(error.message);
+  if (error) return toastError(error);
   toast(left === 0 ? `${c.store} card used up 🎉` : `${money(left)} left on the ${c.store} card`); onChange(); refreshAll();
 }
 // Add or change the last 4 digits on a card already logged.
@@ -49,7 +49,7 @@ async function editLast4(c: GiftCard, onChange: () => void) {
   const d = v.replace(/\D/g, "");
   if (d && d.length !== 4) return toast("Just the last 4 numbers");
   const { error } = await supabase().from("pf_gift_cards").update({ last4: d || null }).eq("id", c.id);
-  if (error) return toast(error.message);
+  if (error) return toastError(error);
   onChange();
 }
 const Last4 = ({ c, onChange }: { c: GiftCard; onChange: () => void }) => (
@@ -84,7 +84,7 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
       partner_id: unknown ? null : partnerId, giver: unknown ? null : giver.trim(), store: store.trim(), amount_cents: cents, given_on: on,
       kind: shownKind ?? "other", occasion, note: note.trim() || null, last4: last4 || null, thanked_at: thanked && !unknown ? today() : null,
     });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast("Gift card saved 🎁"); refreshAll(); onDone(true);
   }
   return (
@@ -119,14 +119,14 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
 export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; showGiver?: boolean; onChange: () => void }) {
   async function set(row: Partial<GiftCard>, touch = false) {
     const { error } = await supabase().from("pf_gift_cards").update(row).eq("id", c.id);
-    if (error) return toast(error.message);
-    if (touch && c.partner_id) await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", c.partner_id);
+    if (error) return toastError(error);
+    if (touch && c.partner_id) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", c.partner_id); if (error) toastError(error); }
     onChange(); refreshAll();
   }
   async function remove() {
     if (!window.confirm(`Remove the ${c.store} gift card${c.giver ? ` from ${c.giver}` : ""}?`)) return;
     const { error } = await supabase().from("pf_gift_cards").delete().eq("id", c.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     onChange(); refreshAll();
   }
   return (
@@ -158,7 +158,7 @@ export function GiftCardsToUse({ cards, onChange }: { cards: GiftCard[]; onChang
   const total = unused.reduce((t, c) => t + leftOn(c), 0);
   async function usedUp(c: GiftCard) {
     const { error } = await supabase().from("pf_gift_cards").update({ used_up_on: today() }).eq("id", c.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`Enjoy it! ${c.store} card marked used 🎉`); onChange(); refreshAll();
   }
   return (

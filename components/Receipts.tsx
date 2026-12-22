@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { checkPhoto, readTotal, receiptUrl, saveReceipt } from "@/lib/receipts";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { Icon } from "./Icon";
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -62,7 +62,7 @@ export function SnapReceipt({ className = "btn", compact = false }: { className?
       const r = await saveReceipt(file, { amount_cents: cents && cents > 0 ? cents : null, taken_on: on, note });
       toast(r.tx_id ? "Saved and attached to its purchase" : cents ? "Saved. It'll attach when the purchase shows up" : "Saved");
       refreshAll(); close();
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toastError(e); }
     setBusy(false);
   }
 
@@ -109,7 +109,7 @@ export function AttachReceipt({ txId, onDone }: { txId: string; onDone: () => vo
   async function save() {
     if (!file) return;
     setBusy(true);
-    try { await saveReceipt(file, { tx_id: txId }); toast("Receipt added"); onDone(); close(); } catch (e) { toast((e as Error).message); }
+    try { await saveReceipt(file, { tx_id: txId }); toast("Receipt added"); onDone(); close(); } catch (e) { toastError(e); }
     setBusy(false);
   }
   return (

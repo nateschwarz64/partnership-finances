@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey, monthLabel, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import { setFlag } from "@/lib/flags";
@@ -112,12 +112,12 @@ export default function Purchases() {
   async function saveNote(t: Tx, note: string) {
     txs.set((txs.data ?? []).map((x) => (x.id === t.id ? { ...x, note: note || null } : x)));
     const { error } = await supabase().from("pf_transactions").update({ note: note || null }).eq("id", t.id);
-    if (error) { toast(`Didn't save the note: ${error.message}`); txs.reload(); } else toast("Note saved");
+    if (error) { toastError(error); txs.reload(); } else toast("Note saved");
   }
   async function move(t: Tx, fundId: string, catId: string | null) {
     txs.set((txs.data ?? []).map((x) => (x.id === t.id ? { ...x, fund_id: fundId, category_id: catId } : x)));
     const { error } = await supabase().rpc("pf_sort", { p_ids: [t.id], p_fund: fundId, p_category: catId });
-    if (error) { toast(error.message); txs.reload(); } else toast("Moved");
+    if (error) { toastError(error); txs.reload(); } else toast("Moved");
   }
 
   // Inside a fund, transactions come grouped by category: biggest first, uncategorized last.

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -43,24 +43,24 @@ export default function Subscriptions() {
       fund_id: fund.id, category_id: d.category_id ?? lines[0]?.id ?? null, autopay: d.autopay ?? true };
     const sb = supabase();
     const { error } = d.id ? await sb.from("pf_bills").update(row).eq("id", d.id) : await sb.from("pf_bills").insert(row);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(d.id ? "Saved" : `Added ${row.name}`); setEdit(null); reload();
   }
   async function remove(d: Draft) {
     if (!d.id || !window.confirm(`Remove ${d.name}? Do this once it's cancelled.`)) return;
     const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", d.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setEdit(null); reload();
   }
   async function setPaused(d: Draft, paused: boolean) {
     if (!d.id) return;
     const { error } = await supabase().from("pf_bills").update({ paused_at: paused ? new Date().toISOString() : null }).eq("id", d.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(paused ? `${d.name} is off. It no longer counts toward the budget.` : `${d.name} is back on`); setEdit(null); reload();
   }
   async function skip(s: Suggestion) {
     const { error } = await supabase().from("pf_sub_skips").insert({ payee_key: s.payee_key });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     sugg.reload();
   }
   // The suggested renew date: a step after the last charge, moved forward to today or later.

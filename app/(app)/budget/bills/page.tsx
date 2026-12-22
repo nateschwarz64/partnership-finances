@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { addMonths, cleanUrl, money, monthKey, monthLabel, siteName } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -41,20 +41,20 @@ export default function Bills() {
       vendor: b.vendor?.trim() || null, url: cleanUrl(b.url) };
     const sb = supabase();
     const { error } = b.id ? await sb.from("pf_bills").update(row).eq("id", b.id) : await sb.from("pf_bills").insert(row);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(b.id ? "Saved" : `Added ${row.name}`); setEdit(null); bills.reload(); sugg.reload();
   }
   async function setPaused(b: Partial<Bill>, paused: boolean) {
     if (!b.id) return;
     const { error } = await supabase().from("pf_bills").update({ paused_at: paused ? new Date().toISOString() : null }).eq("id", b.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(paused ? `${b.name} is off for now` : `${b.name} is back on`); setEdit(null); bills.reload();
   }
   const paused = (bills.data ?? []).filter((b) => b.paused_at);
   async function remove(b: Partial<Bill>) {
     if (!b.id || !window.confirm(`Remove ${b.name}?`)) return;
     const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", b.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setEdit(null); bills.reload(); sugg.reload();
   }
   const addSuggestion = (s: Suggestion) => save({ name: store.name({ payee_key: s.payee_key, description: s.description }), payee_key: s.payee_key,

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
@@ -53,27 +53,27 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const [showAll, setShowAll] = useState(false);
 
   const P = p.data?.[0];
-  if (p.data === null && !p.error) return <p className="muted">Loading…</p>;
+  if (p.data === null) return <p className="muted">{p.error ? "Couldn't load this partner." : "Loading…"}</p>;
   if (!P) return <div className="card" style={{ padding: 16 }}>Couldn&apos;t find this partner. <Link href="/partners/">Back to Partners</Link></div>;
 
   const reloadAll = () => { p.reload(); pledges.reload(); gifts.reload(); notes.reload(); tasks.reload(); baby.reload(); cards.reload(); };
   async function patch(row: Partial<Partner>) {
     const { error } = await supabase().from("pf_partners").update(row).eq("id", P!.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     p.reload(); refreshAll();
   }
   async function touched() { await patch({ last_contact_on: today() }); }
   async function addNote() {
     if (!noteText.trim()) return;
     const { error } = await supabase().from("pf_partner_notes").insert({ partner_id: P!.id, kind: noteKind, note: noteText.trim() });
-    if (error) return toast(error.message);
-    if (noteKind !== "note" && noteKind !== "prayer") await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", P!.id);
+    if (error) return toastError(error);
+    if (noteKind !== "note" && noteKind !== "prayer") { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", P!.id); if (error) toastError(error); }
     setNoteText(""); notes.reload(); p.reload();
   }
   async function removeNote(n: PNote) {
     if (!window.confirm("Remove this note?")) return;
     const { error } = await supabase().from("pf_partner_notes").delete().eq("id", n.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     notes.reload();
   }
   async function saveEdit(form: HTMLFormElement) {
@@ -91,18 +91,18 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     const cents = Math.round(parseFloat(String(f.get("amount") ?? "").replace(/[$,]/g, "")) * 100);
     if (!(cents > 0)) return toast("Add an amount");
     const { error } = await supabase().from("pf_gifts").insert({ partner_id: P!.id, amount_cents: cents, gift_date: String(f.get("on") || today()), kind: String(f.get("kind")), notes: String(f.get("note") ?? "").trim() || null, source: "Typed in" });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setGiftForm(false); gifts.reload(); refreshAll(); toast("Gift saved");
   }
   async function thankGift(g: Gift) {
     const { error } = await supabase().from("pf_gifts").update({ thanked_at: g.thanked_at ? null : new Date().toISOString() }).eq("id", g.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     if (!g.thanked_at) await touched();
     gifts.reload(); refreshAll();
   }
   async function thankBaby(g: FundGift) {
     const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at: g.thanked_at ? null : new Date().toISOString() }).eq("id", g.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     if (!g.thanked_at) await touched();
     baby.reload(); refreshAll();
   }
@@ -111,15 +111,15 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     const cents = Math.round(parseFloat(String(f.get("amount") ?? "").replace(/[$,]/g, "")) * 100);
     if (!(cents > 0)) return toast("Add an amount");
     const { error } = await supabase().from("pf_pledges").insert({ partner_id: P!.id, amount_cents: cents, start_date: String(f.get("start") || today()) });
-    if (error) return toast(error.message);
-    if (!P!.gives_monthly) await supabase().from("pf_partners").update({ gives_monthly: true }).eq("id", P!.id);
+    if (error) return toastError(error);
+    if (!P!.gives_monthly) { const { error } = await supabase().from("pf_partners").update({ gives_monthly: true }).eq("id", P!.id); if (error) toastError(error); }
     setPledgeForm(false); pledges.reload(); p.reload(); refreshAll(); toast("Monthly gift saved");
   }
   async function endPledge(x: Pledge) {
     const v = window.prompt("Last month they'll give (date)", today());
     if (!v) return;
     const { error } = await supabase().from("pf_pledges").update({ end_date: v }).eq("id", x.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     pledges.reload(); refreshAll();
   }
   async function archive() {
@@ -132,13 +132,13 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const members = hh ? (all.data ?? []).filter((x) => x.household_id === hh.id && x.id !== P.id) : [];
   async function startHousehold() {
     const { data, error } = await supabase().from("pf_households").insert({ name: P!.last_name ? `The ${P!.last_name}s` : pname(P), address: P!.address }).select("id").single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     await patch({ household_id: data.id }); hhs.reload(); all.reload();
   }
   async function joinHousehold(hid: string) { await patch({ household_id: hid }); all.reload(); }
   async function addMember(pid: string) {
     const { error } = await supabase().from("pf_partners").update({ household_id: P!.household_id }).eq("id", pid);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     all.reload();
   }
   async function editHousehold(col: "name" | "address") {
@@ -146,14 +146,14 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     const v = window.prompt(col === "name" ? "Household name (how you'd write it on an envelope)" : "Household mailing address", (col === "name" ? hh.name : hh.address) ?? "");
     if (v === null || (col === "name" && !v.trim())) return;
     const { error } = await supabase().from("pf_households").update({ [col]: v.trim() || null }).eq("id", hh.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     hhs.reload();
   }
   async function mergeIn(dup: string) {
     const d = (all.data ?? []).find((x) => x.id === dup);
     if (!d || !window.confirm(`Move everything from ${pname(d)} (gifts, pledges, notes, follow-ups) into ${pname(P)} and hide ${pname(d)}?`)) return;
     const { error } = await supabase().rpc("pf_merge_partners", { keep: P!.id, dup });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast("Merged"); reloadAll(); all.reload(); refreshAll();
   }
 

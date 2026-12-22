@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey, shortDate } from "@/lib/format";
 import { billsDue, billWindow, type Bill, type BillLine, type Due } from "@/lib/bills";
 import { fundPace, type Pace } from "@/lib/pace";
@@ -164,13 +164,13 @@ export default function Money() {
 
   async function moveTo(f: Fund, w: Where) {
     const { error } = await supabase().from("pf_funds").update({ kept_in: w }).eq("id", f.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`${f.name} now counts in ${w}`); funds.reload(); refreshAll();
   }
   async function saveCushion(cents: number) {
     if (!emergency) return;
     const { error } = await supabase().from("pf_funds").update({ goal_cents: cents > 0 ? cents : null }).eq("id", emergency.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setCushionEdit(null); funds.reload(); refreshAll();
   }
 
@@ -316,7 +316,7 @@ function AssignSheet({ where, free, month, plan, all, onClose }: { where: Where;
     setBusy(true);
     for (const x of chosen) {
       const { error } = await supabase().rpc("pf_assign_money", { p_month: month, p_fund: x.f.id, p_cents: x.cents, p_note: null });
-      if (error) { setBusy(false); toast(error.message); refreshAll(); return; }
+      if (error) { setBusy(false); toastError(error); refreshAll(); return; }
     }
     setBusy(false);
     toast(chosen.some((x) => x.f.slug === "emergency" || x.f.slug === "save") ? `${money(totalC, true)} has a job. Move the savings part over when you can.` : `${money(totalC, true)} has a job`);

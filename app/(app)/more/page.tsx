@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { friendly } from "@/lib/errors";
 import { href } from "@/lib/paths";
 import { ThemePicker } from "@/components/ThemePicker";
 import { Icon } from "@/components/Icon";
@@ -16,14 +17,14 @@ export default function More() {
     e.preventDefault();
     if (pw.length < 8) return setMsg("Use at least 8 characters.");
     const { error } = await supabase().auth.updateUser({ password: pw });
-    setMsg(error ? error.message : "Password saved.");
+    setMsg(error ? friendly(error) : "Password saved.");
   }
   // The email importer proves who it is with this secret. Only its fingerprint is stored.
   async function makeSecret() {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
     const s = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     const { error } = await supabase().rpc("pf_set_ingest_token", { p_token: s });
-    if (error) return setMsg(error.message);
+    if (error) return setMsg(friendly(error));
     setSecret(s);
   }
   async function signOut() {
@@ -36,6 +37,7 @@ export default function More() {
     { href: "/more/reminders/", t: "Reminders", s: "Medicaid renewal and other dates to keep", icon: "clock", tile: "b-blush" },
     { href: "/more/accounts/", t: "Bank accounts", s: "Names, last digits and balances", icon: "bank", tile: "b-euc" },
     { href: "/more/receipts/", t: "Receipts", s: "Photos you've saved and the purchases they belong to", icon: "camera", tile: "b-butter" },
+    { href: "/more/copy/", t: "Save a copy", s: "Everything in the app in one file, to keep somewhere safe", icon: "shield", tile: "b-lav" },
   ];
   return (
     <div style={{ maxWidth: 560, display: "grid", gap: 16 }}>

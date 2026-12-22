@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { money } from "@/lib/format";
 import type { Fund, FundMonth } from "@/lib/types";
 import Link from "next/link";
@@ -115,11 +115,11 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
     if (id) {
       // The Taxes amount follows the pay on Overview, so editing here only renames it.
       const { error } = await sb.from("pf_funds").update(taxes ? { name: row.name, icon: row.icon } : row).eq("id", id);
-      if (error) { setBusy(false); return toast(error.message); }
+      if (error) { setBusy(false); return toastError(error); }
     } else {
       const slug = `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20)}-${Math.random().toString(36).slice(2, 6)}`;
       const { data, error } = await sb.from("pf_funds").insert({ ...row, slug, sort: 100 }).select().single();
-      if (error) { setBusy(false); return toast(error.message); }
+      if (error) { setBusy(false); return toastError(error); }
       id = (data as Fund).id;
       await sb.from("pf_categories").insert({ fund_id: id, name: name.trim() });
     }
@@ -127,7 +127,7 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
     const yearC = Math.round(parseFloat(thisYear.replace(/[$,]/g, "") || "0") * 100);
     if (!fund?.id && openNow) {
       const { error } = await sb.from("pf_budget_months").upsert({ month, fund_id: id, budget_cents: yearC });
-      if (error) toast(error.message);
+      if (error) toastError(error);
     }
     setBusy(false);
     toast(fund?.id ? "Saved" : `${row.icon} ${row.name} is set up`);
@@ -136,7 +136,7 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
   async function remove() {
     if (!fund?.id || !window.confirm(`Remove ${fund.name}? Past purchases stay where they are.`)) return;
     const { error } = await supabase().from("pf_funds").update({ archived_at: new Date().toISOString() }).eq("id", fund.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     refreshAll(); onClose();
   }
 

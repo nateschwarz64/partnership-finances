@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { addMonths, money, monthKey } from "@/lib/format";
 import { explain, inSeason, parsePaste, peakFact, rateFor, seasonLabel, seasons, split, UTIL_COLORS, type UBill, type URate, type Utility } from "@/lib/utilities";
 
@@ -151,7 +151,7 @@ function BillForm({ month, utils, bills, onClose, onSaved }: { month: string; ut
       const peak = num(v(u.id, "peak_cents"));
       const row = { utility_id: u.id, month: `${m}-01`, amount_cents: Math.round(amt * 100), usage: num(v(u.id, "usage")), on_peak_usage: num(v(u.id, "on_peak_usage")), peak_cents: peak === null ? null : Math.round(peak * 100) };
       const { error } = await sb.from("pf_utility_bills").upsert(row, { onConflict: "utility_id,month" });
-      if (error) { toast(error.message); setBusy(false); return; }
+      if (error) { toastError(error); setBusy(false); return; }
     }
     toast("Saved");
     onSaved();
@@ -191,7 +191,7 @@ function Rates({ utils, rates, onSaved }: { utils: Utility[]; rates: URate[]; on
     const row = { utility_id: u.id, effective_from: form.from, daily_fee: num(form.daily ?? "") ?? 0, per_unit: num(form.per ?? ""), on_peak: num(form.on ?? ""), off_peak: num(form.off ?? ""), note: form.note || null };
     if (!row.effective_from) return toast("Pick the date the new prices start");
     const { error } = await supabase().from("pf_utility_rates").upsert(row, { onConflict: "utility_id,effective_from" });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setAdding(null); setForm({}); onSaved(); toast("New prices saved");
   }
   return (
@@ -235,7 +235,7 @@ function PasteImport({ utils, onDone }: { utils: Utility[]; onDone: () => void }
     setBusy(true);
     const { error } = await supabase().from("pf_utility_bills").upsert(parsed.rows, { onConflict: "utility_id,month" });
     setBusy(false);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`Added ${months.length} months`);
     onDone();
   }
@@ -288,7 +288,7 @@ function UtilityView({ u, bills, color, onEdit, onSaved }: { u: Utility; bills: 
   const [editSeason, setEditSeason] = useState(false);
   async function saveSeason(patch: Partial<Utility>) {
     const { error } = await supabase().from("pf_utilities").update(patch).eq("id", u.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     onSaved();
   }
   const sm = u.season_months ?? [];

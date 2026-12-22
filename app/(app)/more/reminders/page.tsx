@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import { cleanUrl, siteName } from "@/lib/format";
 import { MEDICAID, isShowing, repeatText, whenText, type Reminder } from "@/lib/reminders";
@@ -23,12 +23,12 @@ export default function Reminders() {
       heads_up_days: r.heads_up_days ?? 30, repeat_months: r.repeat_months ?? null };
     const sb = supabase();
     const { error } = r.id ? await sb.from("pf_reminders").update(row).eq("id", r.id) : await sb.from("pf_reminders").insert(row);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setEdit(null); toast("Saved"); refreshAll();
   }
   async function done(r: Reminder) {
     const { data, error } = await supabase().rpc("pf_reminder_done", { p_id: r.id });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     const next = data as Reminder;
     toast(next.done_on ? "Done" : `Done · next one ${longDate(next.due_on)}`);
     setEdit(null); refreshAll();
@@ -36,7 +36,7 @@ export default function Reminders() {
   async function remove(r: Partial<Reminder>) {
     if (!r.id || !window.confirm(`Remove "${r.title}"?`)) return;
     const { error } = await supabase().from("pf_reminders").delete().eq("id", r.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setEdit(null); toast("Removed"); refreshAll();
   }
 

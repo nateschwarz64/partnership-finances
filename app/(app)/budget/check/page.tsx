@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, payee, shortDate } from "@/lib/format";
 import { FundPicker } from "@/components/FundPicker";
 import { InlineSort } from "@/components/InlineSort";
@@ -27,24 +27,24 @@ export default function DoubleCheck() {
   async function pick(fund: string, cat: string | null) {
     const ids = [...sel]; drop(ids);
     const { error } = await supabase().rpc("pf_sort", { p_ids: ids, p_fund: fund, p_category: cat });
-    if (error) { toast(error.message); flags.reload(); } else { toast(`Moved ${ids.length}`); refreshAll(); }
+    if (error) { toastError(error); flags.reload(); } else { toast(`Moved ${ids.length}`); refreshAll(); }
   }
   async function pickOne(id: string, fund: string, cat: string | null) {
     drop([id]);
     const { error } = await supabase().rpc("pf_sort", { p_ids: [id], p_fund: fund, p_category: cat });
-    if (error) { toast(error.message); flags.reload(); } else { toast("Moved"); refreshAll(); }
+    if (error) { toastError(error); flags.reload(); } else { toast("Moved"); refreshAll(); }
   }
   async function looksRight(ids: string[]) {
     drop(ids);
     const { error } = await supabase().from("pf_transactions").update({ checked_ok: true }).in("id", ids);
-    if (error) { toast(error.message); flags.reload(); } else toast(ids.length > 1 ? `${ids.length} marked as right` : "Marked as right");
+    if (error) { toastError(error); flags.reload(); } else toast(ids.length > 1 ? `${ids.length} marked as right` : "Marked as right");
   }
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
     <>
       <div className="page-head">
-        <div><h1>Double-check</h1><p className="muted">{rows.length ? `${rows.length} purchases look a little off. Fix them, or tap "Looks right".` : "Everything looks right."}</p></div>
+        <div><h1>Double-check</h1><p className="muted">{rows.length ? `${rows.length} purchases look a little off. Fix them, or tap "Looks right".` : flags.data ? "Everything looks right." : "Checking…"}</p></div>
         {sel.size > 0 && <button className="btn" onClick={() => looksRight([...sel])}>Ticked look right</button>}
       </div>
       {sel.size > 0 && <FundPicker count={sel.size} funds={funds.data ?? []} cats={cats.data ?? []} onCats={cats.set} onPick={pick} />}

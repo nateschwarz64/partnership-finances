@@ -5,6 +5,7 @@ import { useQuery } from "@/lib/data";
 import { money } from "@/lib/format";
 import { pname, type Partner } from "@/lib/partners";
 import { missedMonthly } from "@/lib/statements";
+import { isAims } from "@/lib/support";
 
 const mon = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString("en-US", { month: "short" });
 
@@ -18,8 +19,8 @@ export default function Missing() {
   const stmts = useQuery<{ pay_date: string; from_aims_cents: number }[]>(`stmt_aims:${year}`, (sb) => sb.from("pf_support_statements").select("pay_date,from_aims_cents").gte("pay_date", `${year}-01-01`).lte("pay_date", `${year + 1}-01-20`));
   const P = partners.data ?? [];
   const byId = new Map(P.map((p) => [p.id, p]));
-  const aims = P.find((p) => /^aims$/i.test(pname(p)));
-  const { through, rows } = missedMonthly((pledges.data ?? []).filter((p) => byId.has(p.partner_id)), gifts.data ?? [], stmts.data ?? [], aims?.id ?? null, year);
+  const aims = P.find(isAims);
+  const { through, rows } = missedMonthly((pledges.data ?? []).filter((p) => byId.has(p.partner_id)), stmts.data ? gifts.data ?? [] : [], stmts.data ?? [], aims?.id ?? null, year);
   const short = rows.reduce((s, r) => s + r.months.length * r.pledge_cents, 0);
 
   return (
@@ -27,7 +28,7 @@ export default function Missing() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>Missed monthly gifts</h1>
-        <p className="muted">{through ? `${year}, through ${new Date(`${through}-01T12:00:00`).toLocaleDateString("en-US", { month: "long" })} (the gifts brought in so far)` : `No gifts recorded for ${year} yet`}</p>
+        <p className="muted">{through ? `${year}, through ${new Date(`${through}-01T12:00:00`).toLocaleDateString("en-US", { month: "long" })} (the gifts brought in so far)` : (gifts.data ? `No gifts recorded for ${year} yet` : "Checking…")}</p>
       </div>
         <div className="btn-row"><button className="btn ghost sm" onClick={() => setYear(year - 1)}>‹ {year - 1}</button>{year < thisYear && <button className="btn ghost sm" onClick={() => setYear(year + 1)}>{year + 1} ›</button>}</div>
       </div>
@@ -44,7 +45,7 @@ export default function Missing() {
             </Link>
           );
         })}
-        {through && gifts.data && pledges.data && !rows.length && <div className="li">Every monthly partner gave every month 🎉</div>}
+        {through && gifts.data && pledges.data && partners.data && stmts.data && !rows.length && <div className="li">Every monthly partner gave every month 🎉</div>}
       </div>
       <p className="muted small">A gift counts for the month it arrived. If someone gave two months at once, or a statement is missing, a month can show here by mistake. Bring in any missing statements first.</p>
     </>

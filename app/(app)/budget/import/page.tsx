@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { friendly } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { parseBankCsv, type BankFile } from "@/lib/bank";
 import { refreshAll, toast, useQuery } from "@/lib/data";
@@ -35,16 +36,21 @@ export default function Import() {
         const rows = f.rows.map((r) => ({ ...r, account }));
         for (let i = 0; i < rows.length; i += 400) {
           const { data, error } = await supabase().rpc("pf_import_rows", { p_source: "csv", p_rows: rows.slice(i, i + 400) });
-          if (error) throw new Error(error.message);
+          if (error) throw error;
           for (const k of Object.keys(total) as (keyof Result)[]) total[k] += (data as Result)[k];
         }
       }
       // A bank download covers everything up to today, even if the last purchase was days ago.
       const names = [...new Set(files.map((f) => pickAcct[f.name] ?? f.account))];
-      await supabase().from("pf_accounts").update({ synced_on: localToday() }).in("name", names);
+      const { error } = await supabase().from("pf_accounts").update({ synced_on: localToday() }).in("name", names);
+      if (error) console.error(error); // the lines are in; Home just asks for this account again
       setDone(total); setFiles([]); refreshAll();
       toast(`Added ${total.added} new lines`);
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) {
+      console.error(e);
+      setErr(`${friendly(e)} Some lines may already be in. It's safe to add the same file again: anything already here is skipped.`);
+      refreshAll();
+    }
     finally { setBusy(false); }
   }
 
