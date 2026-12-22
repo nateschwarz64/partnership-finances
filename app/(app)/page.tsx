@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
-import { toast, useQuery } from "@/lib/data";
+import { useEffect, useState } from "react";
+import { toastError, useQuery } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import { localToday, shortDate } from "@/lib/format";
 import { SnapReceipt } from "@/components/Receipts";
+import { COPY_EVERY_DAYS, lastCopy } from "@/lib/backup";
 import { Overview } from "@/components/Overview";
 import { Icon } from "@/components/Icon";
 import { isShowing, whenText, type Reminder } from "@/lib/reminders";
@@ -26,7 +28,7 @@ export default function Home() {
       sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null),
       sb.from("pf_transactions").select("id", { count: "exact", head: true }).not("flagged_at", "is", null),
     ]);
-    return { data: { to_sort: a.count ?? 0, review: b.count ?? 0, thank: t.count ?? 0, flagged: f.count ?? 0 }, error: a.error ?? b.error };
+    return { data: { to_sort: a.count ?? 0, review: b.count ?? 0, thank: t.count ?? 0, flagged: f.count ?? 0 }, error: a.error ?? b.error ?? t.error ?? f.error };
   });
   // Newest purchase date per account (accounts that have never had any are left out).
   const latest = useQuery<Latest>("home_latest", async (sb) => {
@@ -34,7 +36,8 @@ export default function Home() {
     if (a.error) return { data: null, error: a.error };
     const rows = await Promise.all(((a.data ?? []) as { id: string; name: string; synced_on: string | null }[]).map((x) =>
       sb.from("pf_transactions").select("tx_date").eq("account_id", x.id).order("tx_date", { ascending: false }).limit(1)
-        .then((r: { data: { tx_date: string }[] | null }) => {
+        .then((r: { data: { tx_date: string }[] | null; error: { message: string } | null }) => {
+          if (r.error) throw r.error;
           const last = r.data?.[0]?.tx_date ?? "";
           return { id: x.id, name: x.name, last, upto: x.synced_on && x.synced_on > last ? x.synced_on : last };
         })));
@@ -46,9 +49,13 @@ export default function Home() {
   // For an account that simply had no purchases lately.
   async function markUpToDate(id: string) {
     const { error } = await supabase().from("pf_accounts").update({ synced_on: localToday() }).eq("id", id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     latest.reload();
   }
+  // Only on a device that keeps copies, so it doesn't ask both of you.
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => setCopied(lastCopy()), []);
+  const copyDue = !!copied && daysAgo(copied) >= COPY_EVERY_DAYS;
   type Step = { t: string; s: string; h: string; icon: string; tile: string };
   const steps = [
     behind.length ? { t: `Bring in purchases since ${shortDate(behind[0].upto)}`, s: `Download from ${behind.map((b) => b.name).join(", ")}, from the Get date below to today.`, h: "/budget/import/", icon: "download", tile: "b-euc" } : null,
@@ -57,7 +64,10 @@ export default function Home() {
     c.data?.flagged ? { t: `Look at ${c.data.flagged} flagged purchase${c.data.flagged === 1 ? "" : "s"}`, s: "Ones you marked to come back to.", h: "/budget/purchases/?flagged=1", icon: "flag", tile: "b-butter" } : null,
     c.data?.review ? { t: `Check ${c.data.review} possible repeats`, s: "Same store and amount within a few days.", h: "/budget/repeats/", icon: "repeat", tile: "b-euc" } : null,
     ...(reminders.data ?? []).filter(isShowing).map((r) => ({ t: r.title, s: whenText(r.due_on), h: "/more/reminders/", icon: "clock", tile: "b-lav" })),
+    copyDue ? { t: "Save a fresh copy of the app", s: `The last one from this device is from ${shortDate(copied!)}.`, h: "/more/copy/", icon: "shield", tile: "b-euc" } : null,
   ].filter(Boolean) as Step[];
+  // Only call it "all caught up" once every list behind these steps has loaded.
+  const ready = c.data && latest.data && reminders.data;
   const now = new Date();
   const hour = now.getHours();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -70,8 +80,8 @@ export default function Home() {
       </div>
       <div className="blocks no-print" style={{ gridTemplateColumns: "1fr 1fr" }}>
         <a href="#next-steps" className="block b-euc">
-          <span className="big">{c.data ? (steps.length || <Icon name="check" />) : "…"}</span>
-          <span className="lbl">{!c.data ? "Checking…" : steps.length ? (steps.length === 1 ? "thing needs you" : "things need you") : "All caught up"}</span>
+          <span className="big">{ready ? (steps.length || <Icon name="check" />) : "…"}</span>
+          <span className="lbl">{!ready ? "Checking…" : steps.length ? (steps.length === 1 ? "thing needs you" : "things need you") : "All caught up"}</span>
         </a>
         <Link href="/budget/" className="block b-lav">
           <span className="big">{day}/{days}</span>
@@ -91,7 +101,7 @@ export default function Home() {
               <span className="muted"><Icon name="chev" /></span>
             </Link>
           ))}
-          {c.data && !steps.length && <div className="empty"><b>You&apos;re all caught up</b>Nothing needs you right now.</div>}
+          {ready && !steps.length && <div className="empty"><b>You&apos;re all caught up</b>Nothing needs you right now.</div>}
         </div>
       </section>
       {latest.data && latest.data.length > 0 && (

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
-import { toast } from "@/lib/data";
+import { toast, toastError } from "@/lib/data";
 import type { Category, Fund, Tx } from "@/lib/types";
 import { InlineSort } from "@/components/InlineSort";
 import { ReceiptImage } from "@/components/Receipts";
@@ -35,7 +35,7 @@ export function SplitSheet({ tx, receipt, funds, cats, onClose, onDone }: {
       p_parts: parts.map((p) => ({ fund: p.fund, category: p.cat, amount_cents: sign * cents(p.amount), note: p.note ?? "" })),
     });
     setBusy(false);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`Split into ${parts.length}`);
     onDone();
   }

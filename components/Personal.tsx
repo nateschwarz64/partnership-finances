@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { money } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 
@@ -80,7 +80,7 @@ function AmountSheet({ fund, onClose }: { fund: Fund; onClose: () => void }) {
     setBusy(true);
     const { error } = await supabase().rpc("pf_set_personal_amount", { p_fund: fund.id, p_cents: cents });
     setBusy(false);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast(`${name} gets ${money(cents, true)} a month`);
     refreshAll(); onClose();
   }

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, TASK_LABEL, pname, today, type Gift, type Partner, type Task, type TaskKind } from "@/lib/partners";
 
@@ -11,13 +11,13 @@ export function TaskRow({ t, partner, onChange }: { t: Task; partner?: Partner; 
   const late = t.due_on && t.due_on < today();
   async function done() {
     const { error } = await supabase().from("pf_partner_tasks").update({ done_at: new Date().toISOString() }).eq("id", t.id);
-    if (error) return toast(error.message);
-    if (partner && ["text", "call", "meet", "email", "thank"].includes(t.kind)) await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id);
+    if (error) return toastError(error);
+    if (partner && ["text", "call", "meet", "email", "thank"].includes(t.kind)) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id); if (error) toastError(error); }
     toast("Done ✓"); onChange(); refreshAll();
   }
   async function remove() {
     const { error } = await supabase().from("pf_partner_tasks").delete().eq("id", t.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     onChange();
   }
   return (
@@ -46,7 +46,7 @@ export function AddTask({ partnerId, onDone, defaultKind = "text" }: { partnerId
   async function save() {
     const t = title.trim() || TASK_LABEL[kind];
     const { error } = await supabase().from("pf_partner_tasks").insert({ partner_id: partnerId ?? null, kind, title: t, due_on: due || null, assignee: who || null });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setTitle(""); setDue(""); toast("Added"); onDone();
   }
   return (
@@ -70,8 +70,8 @@ export function AddTask({ partnerId, onDone, defaultKind = "text" }: { partnerId
 export function ThankRow({ g, partner, onChange }: { g: Gift; partner?: Partner; onChange: () => void }) {
   async function thanked() {
     const { error } = await supabase().from("pf_gifts").update({ thanked_at: new Date().toISOString() }).eq("id", g.id);
-    if (error) return toast(error.message);
-    if (partner) await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id);
+    if (error) return toastError(error);
+    if (partner) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id); if (error) toastError(error); }
     toast("Thanked 🙏"); onChange(); refreshAll();
   }
   return (

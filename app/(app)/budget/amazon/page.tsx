@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { InlineSort } from "@/components/InlineSort";
 import { AmazonHelp } from "@/components/AmazonHelp";
 import type { Category, Fund, Tx } from "@/lib/types";
@@ -107,10 +107,10 @@ export default function AmazonOrders() {
       const from = [orders.map((o) => o.date).sort()[0], YEAR_START].sort()[1];
       const { data, error } = await supabase().from("pf_transactions").select("id,tx_date,amount_cents,description,note")
         .or("description.ilike.%amazon%,description.ilike.%amzn%").lt("amount_cents", 0).is("split_of", null).gte("tx_date", from).limit(5000);
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       const charges = (data ?? []) as Charge[];
       setRes({ matches: match(charges, shipments, orders, dayGroups), charges: charges.length, rows });
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toastError(e); }
     setBusy(false);
   }
 
@@ -124,7 +124,7 @@ export default function AmazonOrders() {
       const part = todo.slice(i, i + 25);
       const results = await Promise.all(part.map((m) => sb.from("pf_transactions").update({ note: m.skip && m.tx.note ? `${m.tx.note} · ${m.note}` : m.note }).eq("id", m.tx.id)));
       const bad = results.find((r) => r.error);
-      if (bad?.error) { toast(bad.error.message); break; }
+      if (bad?.error) { toastError(bad.error); break; }
       done += part.length;
     }
     setBusy(false);
@@ -147,14 +147,14 @@ export default function AmazonOrders() {
     list.set(L.map((x) => (x.id === t.id ? { ...x, fund_id: fundId, category_id: catId, status: "sorted", checked_ok: true } : x)));
     const sb = supabase();
     const { error } = await sb.rpc("pf_sort", { p_ids: [t.id], p_fund: fundId, p_category: catId });
-    if (error) { toast(error.message); list.reload(); return; }
+    if (error) { toastError(error); list.reload(); return; }
     await sb.from("pf_transactions").update({ checked_ok: true }).eq("id", t.id);
     toast("Saved"); refreshAll();
   }
   async function looksRight(t: TxC) {
     list.set(L.map((x) => (x.id === t.id ? { ...x, checked_ok: true } : x)));
     const { error } = await supabase().from("pf_transactions").update({ checked_ok: true }).eq("id", t.id);
-    if (error) { toast(error.message); list.reload(); }
+    if (error) { toastError(error); list.reload(); }
   }
 
   const ms = res?.matches ?? [];
@@ -214,7 +214,7 @@ export default function AmazonOrders() {
             </div>
           ))}
           {shown.length > 150 && <div className="li muted small">Showing the newest 150. Check these and the rest move up.</div>}
-          {!shown.length && <div className="li muted">{show === "check" ? "🎉 All checked." : "Nothing here."}</div>}
+          {list.data && !shown.length && <div className="li muted">{show === "check" ? "🎉 All checked." : "Nothing here."}</div>}
         </div>
       )}
     </>

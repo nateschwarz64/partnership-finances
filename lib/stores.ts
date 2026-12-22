@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { payee } from "@/lib/format";
 
 type Named = { payee_key: string; description: string; memo?: string | null };
@@ -19,7 +19,7 @@ export function useStoreNames() {
     const { error } = next
       ? await sb.from("pf_store_names").upsert({ payee_key: t.payee_key, name: next, updated_at: new Date().toISOString() })
       : await sb.from("pf_store_names").delete().eq("payee_key", t.payee_key);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     q.set(next ? [...(q.data ?? []).filter((r) => r.payee_key !== t.payee_key), { payee_key: t.payee_key, name: next }] : (q.data ?? []).filter((r) => r.payee_key !== t.payee_key));
     toast(next ? `Renamed to ${next}` : "Back to the bank's name");
   }
@@ -40,11 +40,11 @@ export function useMixedStores() {
     const sb = supabase();
     if (isMixed(t)) {
       const { error } = await sb.from("pf_mixed_stores").delete().eq("payee_key", t.payee_key);
-      if (error) return toast(error.message);
+      if (error) return toastError(error);
       toast("Guesses are back on for this store");
     } else {
       const { error } = await sb.from("pf_mixed_stores").insert({ payee_key: t.payee_key });
-      if (error) return toast(error.message);
+      if (error) return toastError(error);
       await sb.from("pf_transactions").update({ guess_fund_id: null, guess_category_id: null }).eq("payee_key", t.payee_key).in("status", ["to_sort", "review"]);
       toast("Got it: no guesses for this store, just where it usually goes");
     }

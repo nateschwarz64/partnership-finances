@@ -7,7 +7,7 @@ import { checkup, type Fit } from "@/lib/checkup";
 import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 import type { Fund, FundMonth } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast } from "@/lib/data";
+import { refreshAll, toast, toastError } from "@/lib/data";
 import { coverFrom, round5Down, round5Up, type Slack } from "@/lib/moves";
 import { fundPace, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
@@ -73,6 +73,8 @@ export default function Budget() {
   const onPace = budgeted.filter((x) => x.p.state === "good" || x.p.state === "done").length;
   const heading = budgeted.filter((x) => x.p.state === "over");
   const billsToCome = due.filter((d) => !d.paid);
+  // The headline needs the funds, this month's spending and the bills; until then it would be a guess.
+  const loaded = all.data && fundList.data && bills.data && lines.data;
   const allGood = budgeted.length > 0 && !heading.length;
 
   // Spare money a fund can safely give: during the month only once its bills are paid and we're
@@ -91,7 +93,7 @@ export default function Budget() {
 
   async function undo(id: string) {
     const { error } = await supabase().rpc("pf_undo_move", { p_id: id });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     toast("Move undone"); refreshAll();
   }
 
@@ -107,13 +109,13 @@ export default function Budget() {
       </div>
       <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href={`/budget/purchases/${month === monthKey() ? "" : `?month=${month}`}`}>🧾 All transactions</Link><Link className="btn" href="/budget/money/">💵 Where our money is</Link></div>
 
-      <div className={`block ${allGood ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
+      <div className={`block ${allGood || !loaded ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
         <div style={{ opacity: 0.85, fontSize: 13 }}>{current ? `Day ${elapsed} of ${days}` : "How the month ended"}</div>
         <div style={{ fontFamily: "var(--font-head), var(--font-ui), sans-serif", letterSpacing: "-.02em", fontSize: 28, fontWeight: 800, lineHeight: 1.15 }}>
-          {current ? (allGood ? "Every fund is on pace 🎉" : `Mostly on track · ${heading.length} ${heading.length === 1 ? "fund is" : "funds are"} running a little ahead`) : (allGood ? "Every fund stayed in budget 🎉" : `${onPace} of ${budgeted.length} funds stayed in budget`)}
+          {!loaded ? "Adding it up…" : !budgeted.length ? "No budget set for this month" : current ? (allGood ? "Every fund is on pace 🎉" : `Mostly on track · ${heading.length} ${heading.length === 1 ? "fund is" : "funds are"} running a little ahead`) : (allGood ? "Every fund stayed in budget 🎉" : `${onPace} of ${budgeted.length} funds stayed in budget`)}
         </div>
         <div style={{ opacity: 0.92, fontSize: 14 }}>
-          {onPace} of {budgeted.length} on pace{heading.length ? ` · keep an eye on ${heading.map((x) => x.f.name).join(", ")}` : ""}
+          {loaded && budgeted.length > 0 && <>{onPace} of {budgeted.length} on pace</>}{heading.length ? ` · keep an eye on ${heading.map((x) => x.f.name).join(", ")}` : ""}
         </div>
         {current && billsToCome.length > 0 && (
           <Link href="/budget/bills/" style={{ color: "inherit", fontSize: 13, fontWeight: 600, textDecoration: "underline" }}>
@@ -147,8 +149,8 @@ export default function Budget() {
         const setAside = mine.filter((x) => goals.some((g) => g.id === x.fund_id)).reduce((t, x) => t + x.budget_cents, 0);
         return (
           <div className="card" style={{ padding: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <Link href={`/budget/purchases/?fund=${save[0]?.fund_id ?? ""}&month=${month}`} style={{ flex: 1, minWidth: 140, color: "inherit", textDecoration: "none" }}><div className="small muted">{current ? "Moved to savings & investments so far" : "Moved to savings & investments"} ›</div><b className="num" style={{ fontSize: 18 }}>{money(moved, true)}</b>{planned > 0 && <span className="small muted"> of {money(planned, true)} planned</span>}</Link>
-            <div style={{ flex: 1, minWidth: 140 }}><div className="small muted">Set aside for saving goals</div><b className="num" style={{ fontSize: 18 }}>{money(setAside, true)}</b></div>
+            <Link href={`/budget/purchases/?fund=${save[0]?.fund_id ?? ""}&month=${month}`} style={{ flex: 1, minWidth: 140, color: "inherit", textDecoration: "none" }}><div className="small muted">{current ? "Moved to savings & investments so far" : "Moved to savings & investments"} ›</div><b className="num" style={{ fontSize: 18 }}>{loaded ? money(moved, true) : "…"}</b>{planned > 0 && <span className="small muted"> of {money(planned, true)} planned</span>}</Link>
+            <div style={{ flex: 1, minWidth: 140 }}><div className="small muted">Set aside for saving goals</div><b className="num" style={{ fontSize: 18 }}>{loaded ? money(setAside, true) : "…"}</b></div>
           </div>
         );
       })()}
@@ -200,7 +202,6 @@ export default function Budget() {
       })()}
 
       <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
-      {all.error && <p className="small" style={{ color: "var(--red)" }}>{all.error}</p>}
     </>
   );
 }

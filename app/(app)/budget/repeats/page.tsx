@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Account, Category, Fund, Tx } from "@/lib/types";
@@ -29,12 +29,12 @@ export default function Repeats() {
   async function remove(t: Tx) {
     held.set(rows.filter((r) => r.id !== t.id));
     const { error } = await supabase().from("pf_transactions").delete().eq("id", t.id);
-    if (error) { toast(error.message); held.reload(); } else { toast("Removed the repeat"); refreshAll(); }
+    if (error) { toastError(error); held.reload(); } else { toast("Removed the repeat"); refreshAll(); }
   }
   async function keep(t: Tx) {
     held.set(rows.filter((r) => r.id !== t.id));
     const { error } = await supabase().from("pf_transactions").update({ status: "to_sort", duplicate_of: null }).eq("id", t.id);
-    if (error) { toast(error.message); held.reload(); } else { toast("Not a repeat. It's in To sort now"); refreshAll(); }
+    if (error) { toastError(error); held.reload(); } else { toast("Not a repeat. It's in To sort now"); refreshAll(); }
   }
 
   const Side = ({ t, label }: { t: Tx; label: string }) => (
@@ -51,7 +51,7 @@ export default function Repeats() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Possible repeats</h1><p className="muted">{rows.length ? `${rows.length} to check. Each is shown next to the line it looks like.` : "Nothing to check"}</p></div>
+        <div><h1>Possible repeats</h1><p className="muted">{rows.length ? `${rows.length} to check. Each is shown next to the line it looks like.` : held.data ? "Nothing to check" : "Checking…"}</p></div>
         <Link className="btn" href="/budget/sort/">Back to To sort</Link>
       </div>
       {held.data && !rows.length && <div className="card" style={{ padding: 20, textAlign: "center" }}>All checked. 👍</div>}

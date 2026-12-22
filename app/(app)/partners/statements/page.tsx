@@ -23,7 +23,7 @@ export default function Statements() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>{year} AIMS statements</h1>
-        <p className="muted">{got} of {rows.length} in{missing.length ? ` · ${missing.length} missing` : " · all here 🎉"}</p>
+        <p className="muted">{!stmts.data ? "Checking…" : `${got} of ${rows.length} in${missing.length ? ` · ${missing.length} missing` : " · all here 🎉"}`}</p>
       </div>
         <div className="btn-row"><button className="btn ghost sm" onClick={() => setYear(year - 1)}>‹ {year - 1}</button>{year < thisYear && <button className="btn ghost sm" onClick={() => setYear(year + 1)}>{year + 1} ›</button>}</div>
       </div>

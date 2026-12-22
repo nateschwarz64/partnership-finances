@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toastError, useQuery } from "@/lib/data";
 import { money, monthKey } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -74,19 +74,19 @@ export default function Wars() {
 
   async function addContender(war: string, key: string, label: string) {
     const { data, error } = await supabase().from("pf_war_contenders").insert({ war_id: war, match: key.toLowerCase().trim(), label: label.trim() }).select().single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     cons.set([...(cons.data ?? []), data as Contender]);
   }
   async function removeContender(id: string) {
     cons.set((cons.data ?? []).filter((c) => c.id !== id));
     const { error } = await supabase().from("pf_war_contenders").delete().eq("id", id);
-    if (error) { toast(error.message); cons.reload(); }
+    if (error) { toastError(error); cons.reload(); }
   }
   async function addWar() {
     const name = window.prompt("Name the war (e.g. Pizza Wars)")?.trim();
     if (!name) return;
     const { data, error } = await supabase().from("pf_wars").insert({ name, sort: (wars.data?.length ?? 0) + 1 }).select().single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     wars.set([...(wars.data ?? []), data as War]); setEditing((data as War).id);
   }
   // Picker value: "f:<fund id>" for a whole fund, "c:<category id>" for one category, "" for none.
@@ -94,13 +94,13 @@ export default function Wars() {
     const patch = { fund_id: v.startsWith("f:") ? v.slice(2) : null, category_id: v.startsWith("c:") ? v.slice(2) : null };
     wars.set((wars.data ?? []).map((x) => (x.id === w.id ? { ...x, ...patch } : x)));
     const { error } = await supabase().from("pf_wars").update(patch).eq("id", w.id);
-    if (error) { toast(error.message); wars.reload(); }
+    if (error) { toastError(error); wars.reload(); }
   }
   async function removeWar(w: War) {
     if (!window.confirm(`Delete ${w.name}?`)) return;
     wars.set((wars.data ?? []).filter((x) => x.id !== w.id));
     const { error } = await supabase().from("pf_wars").delete().eq("id", w.id);
-    if (error) { toast(error.message); wars.reload(); }
+    if (error) { toastError(error); wars.reload(); }
   }
 
   return (

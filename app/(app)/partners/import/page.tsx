@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { pname, type Partner } from "@/lib/partners";
 import { PartnerSearch } from "@/components/PartnerSearch";
@@ -121,7 +121,7 @@ export default function ImportAims() {
         return { ...d, partner_id: pick !== "new" && pick !== "none" ? pick : null, new_partner: pick === "new" };
       });
       const { data, error } = await supabase().rpc("pf_import_aims", { statement: f.st, gifts });
-      if (error) { setBusy(null); return toast(`${f.file}: ${error.message}`); }
+      if (error) { setBusy(null); return toastError(error, `${f.file}: `); }
       const r = data as { added: number; skipped: number; created: number; matched: number; new_partners: Record<string, string> };
       tally.added += r.added; tally.skipped += r.skipped; tally.created += r.created; tally.matched += r.matched ?? 0;
       for (const [k, v] of Object.entries(r.new_partners ?? {})) made.set(k, v);

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast } from "@/lib/data";
+import { toastError } from "@/lib/data";
 import type { Category, Fund } from "@/lib/types";
 import { childFunds, firstCat, topFunds } from "@/lib/funds";
 
@@ -14,7 +14,7 @@ export function FundPicker({ count, funds, cats, onCats, onPick }: {
   async function addCategory() {
     if (!fund || !newCat.trim()) return;
     const { data, error } = await supabase().from("pf_categories").insert({ fund_id: fund, name: newCat.trim() }).select().single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     onCats([...cats, data as Category]); setNewCat("");
     onPick(fund, (data as Category).id);
   }

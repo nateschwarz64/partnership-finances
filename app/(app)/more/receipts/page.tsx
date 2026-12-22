@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import { deleteReceipt, type Receipt } from "@/lib/receipts";
@@ -17,7 +17,7 @@ export default function Receipts() {
     if (!window.confirm("Delete this receipt photo?")) return;
     list.set((list.data ?? []).filter((x) => x.id !== r.id));
     const { error } = await deleteReceipt(r);
-    if (error) { toast(error.message); list.reload(); } else { toast("Deleted"); refreshAll(); }
+    if (error) { toastError(error); list.reload(); } else { toast("Deleted"); refreshAll(); }
   }
   const rows = list.data ?? [];
   return (

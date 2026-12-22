@@ -23,3 +23,11 @@ Supabase → Authentication → URL Configuration lists `https://nateschwarz64.g
 ## Database
 
 Migrations live in `supabase/migrations/` (numbered from 0101 so they never clash with Home HQ's) and are applied to the shared Supabase project. All tables and functions start with `pf_`.
+
+## Checks
+
+`npm test` runs the money rules against a throwaway Postgres built from `supabase/migrations/`, with made-up data. It never connects to Supabase. CI runs it on every pull request.
+
+## Copies
+
+More › Save a copy downloads everything in the app as one file (receipt photos aren't in it). Keep it somewhere private; never commit one. To put rows back, turn the file into SQL with `node scripts/restore-copy.mjs <copy.json> <out folder>` and run the files in order in the Supabase SQL editor. It only adds what's missing. For a new, empty project, run every migration first and add `--new-project`.

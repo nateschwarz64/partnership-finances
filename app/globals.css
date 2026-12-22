@@ -51,7 +51,7 @@ p { margin: 0; }
 .money-chip { display: flex; flex-direction: column; line-height: 1.15; text-align: right; }
 .money-chip b { font-size: 15px; font-variant-numeric: tabular-nums; }
 .money-chip span { font-size: 11px; color: var(--muted); font-weight: 600; }
-.page { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; display: grid; gap: 16px; }
+.page { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .page-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .page-head > div:first-child { flex: 1; min-width: 200px; }
 .bottom-nav { display: none; }
@@ -115,15 +115,19 @@ a.block:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--in
 .bar i { display: block; height: 100%; background: var(--acc); border-radius: 999px; }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); display: grid; gap: 8px; justify-items: center; }
 .empty b { color: var(--fg); }
+/* Part of the page couldn't load: hide it rather than show wrong totals (see AppShell). */
+.page-off > :not(.load-note) { display: none !important; }
 .chk { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--ink); background: var(--card); flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; color: transparent; }
 .chk:hover { border-color: var(--grn); color: var(--grn); }
 .chk.on { background: var(--euc); border-color: var(--ink); color: var(--on-pastel); }
 .sep { height: 1px; background: var(--line); }
 .row-list > * + * { border-top: 1px solid var(--line); }
-.li { display: flex; gap: 12px; align-items: center; padding: 12px 16px; min-width: 0; }
+/* The column rule only matters where a row is laid out as a grid: long text then wraps or trims instead of widening the page. */
+.li { display: flex; gap: 12px; align-items: center; padding: 12px 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .li .grow { flex: 1; min-width: 0; }
 .li .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .li .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrap-subs .li .sub { white-space: normal; }
 .clickable { cursor: pointer; }
 .clickable:hover { background: color-mix(in srgb, var(--gry-s) 60%, transparent); }
 .ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -145,7 +149,7 @@ textarea.input { min-height: 70px; resize: vertical; }
 .search { display: flex; align-items: center; gap: 8px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 0 12px; min-height: 42px; color: var(--muted); min-width: 220px; }
 .search input { border: 0; background: none; outline: none; flex: 1; min-width: 0; color: var(--fg); padding: 7px 0; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.filters select { border: 2px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
+.filters select { max-width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
 
 /* ---------- board ---------- */
 .banner { display: flex; align-items: center; gap: 12px; background: var(--lav); color: var(--on-pastel); border: var(--border); box-shadow: var(--shadow); border-radius: var(--radius); padding: 12px 16px; flex-wrap: wrap; }

@@ -22,7 +22,7 @@ export default function GiftCards() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>🎁 Gift cards</h1>
-        <p className="muted">{unused.length ? `${money(unused.reduce((t, c) => t + leftOn(c), 0), true)} on ${unused.length} card${unused.length === 1 ? "" : "s"} still to use` : "None waiting to be used"}{thisYear ? ` · ${money(thisYear, true)} given this year` : ""}</p>
+        <p className="muted">{unused.length ? `${money(unused.reduce((t, c) => t + leftOn(c), 0), true)} on ${unused.length} card${unused.length === 1 ? "" : "s"} still to use` : cards.data ? "None waiting to be used" : "Checking…"}{thisYear ? ` · ${money(thisYear, true)} given this year` : ""}</p>
       </div><div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Log a gift card"}</button></div></div>
 
       {adding && <div className="card" style={{ padding: 14 }}><GiftCardForm onDone={(saved) => { setAdding(false); if (saved) cards.reload(); }} /></div>}

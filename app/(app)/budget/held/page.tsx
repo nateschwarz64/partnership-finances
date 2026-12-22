@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { GiverPicker } from "@/components/GiverPicker";
@@ -23,26 +23,26 @@ export default function Held() {
     const name = window.prompt("What should this be called?", f.name)?.trim();
     if (!name || name === f.name) return;
     const { error } = await supabase().from("pf_funds").update({ name }).eq("id", f.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     refreshAll(); funds.reload();
   }
   async function addGift(fund: string) {
     const cents = Math.round(parseFloat(amt.replace(/[$,]/g, "") || "0") * 100);
     if (!giver.trim() || cents <= 0) return toast("Add who gave it and how much");
     const { error } = await supabase().from("pf_fund_gifts").insert({ fund_id: fund, giver: giver.trim(), partner_id: partnerId, amount_cents: cents, gift_date: on, note: note || null });
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     setAdding(null); setGiver(""); setPartnerId(null); setAmt(""); setNote(""); gifts.reload(); refreshAll();
   }
   async function thank(g: Gift) {
     const thanked_at = g.thanked_at ? null : new Date().toLocaleDateString("en-CA");
     gifts.set((gifts.data ?? []).map((x) => (x.id === g.id ? { ...x, thanked_at } : x)));
     const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at }).eq("id", g.id);
-    if (error) { toast(error.message); gifts.reload(); } else refreshAll();
+    if (error) { toastError(error); gifts.reload(); } else refreshAll();
   }
   async function remove(g: Gift) {
     if (!window.confirm(`Remove the gift from ${g.giver}?`)) return;
     const { error } = await supabase().from("pf_fund_gifts").delete().eq("id", g.id);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     gifts.reload(); refreshAll();
   }
 

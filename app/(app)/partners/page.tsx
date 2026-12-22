@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, useQuery } from "@/lib/data";
+import { toast, toastError, useQuery } from "@/lib/data";
 import { money, monthKey, shortDate } from "@/lib/format";
-import { activePledge, pname, type Gift, type Partner, type Pledge, type Task } from "@/lib/partners";
+import { activePledge, pname, type Gift, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 import { GiftCardRow, type GiftCard } from "@/components/GiftCards";
 import { matchPeriods } from "@/lib/statements";
+import { useSupport } from "@/lib/support";
 
 type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
@@ -19,18 +20,13 @@ type Stmt = { id: string; pay_date: string; gross_cents: number; fee_cents: numb
 
 // Partners at a glance: support against the goal, who to thank, what to follow up on, and everyone.
 export default function Partners() {
-  const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
-  const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
+  const { partners, pledges, settings: goal, aimsIds, now: support } = useSupport();
   const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
   const cardsToThank = useQuery<GiftCard[]>("gift_cards_to_thank", (sb) => sb.from("pf_gift_cards").select("*").is("thanked_at", null).not("giver", "is", null).order("given_on"));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
-  const goal = useQuery<{ support_goal_cents: number; support_tax_pct: number; support_fee_pct: number }>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
-  const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
-  const missingCount = matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data ?? []).filter((r) => !r.stmt).length;
-  // Clergy housing allowance (typed in Our finances on Home): no income tax on that part of the pay.
-  const housingQ = useQuery<{ monthly_gross_cents: number }[]>("income_sources_housing", (sb) => sb.from("pf_income_sources").select("monthly_gross_cents").eq("kind", "housing_allowance").is("archived_at", null));
+  const missingCount = !yearStmts.data ? 0 : matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data).filter((r) => !r.stmt).length;
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
   // Make any follow-ups the rules call for (a week ahead), then show them.
   useEffect(() => { supabase().rpc("pf_run_task_rules").then(({ data }: { data: number | null }) => { if (data) tasks.reload(); }); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -45,33 +41,20 @@ export default function Partners() {
 
   const byId = useMemo(() => new Map((partners.data ?? []).map((p) => [p.id, p])), [partners.data]);
   const pl = pledges.data ?? [], G = gifts.data ?? [];
-  // AIMS is the organization, not a partner: its own money doesn't count toward the partnership goal.
-  const aimsIds = new Set((partners.data ?? []).filter((p) => `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim().toUpperCase() === "AIMS").map((p) => p.id));
   const notAims = (id: string | null) => !id || !aimsIds.has(id);
-  const pledged = pl.filter((p) => activePledge(p) && notAims(p.partner_id)).reduce((s, p) => s + p.amount_cents, 0);
   const goalCents = goal.data?.support_goal_cents ?? 0;
-  // What the budget needs: this month's fund budgets, plus payroll taxes on the pay, plus the AIMS fee on donations.
-  const budgetNeed = (budgets.data ?? []).reduce((s, b) => s + (b.budget_cents ?? 0), 0);
-  const tax = Number(goal.data?.support_tax_pct ?? 0), fee = Number(goal.data?.support_fee_pct ?? 10);
-  // AIMS's own monthly money is added to the pay after the fee, so partners only need to cover the rest.
-  const aimsMonthly = pl.filter((p) => activePledge(p) && !notAims(p.partner_id)).reduce((t, p) => t + p.amount_cents, 0);
-  const housing = (housingQ.data ?? []).reduce((t, x) => t + x.monthly_gross_cents, 0);
-  // Taxes come out after the pay, on everything except the housing allowance.
-  const afterTax = (pay: number) => pay - (tax / 100) * Math.max(0, pay - housing);
-  const payFor = (takeHome: number) => (takeHome <= housing ? takeHome : (takeHome - (tax / 100) * housing) / (1 - tax / 100));
-  const needed = Math.max(0, Math.round((payFor(budgetNeed) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
-  // Aim for what the budget needs; fall back to the saved goal when there's no budget this month.
-  const target = budgetNeed > 0 ? needed : goalCents;
+  const { tax, fee, housing, budgetNeed, pledged, aimsMonthly, target, toRaise, promisedPay } = support ?? { tax: 0, fee: 0, housing: 0, budgetNeed: 0, pledged: 0, aimsMonthly: 0, target: 0, toRaise: 0, promisedPay: 0 };
+  // Until everything has loaded, show "…" instead of a number that isn't true yet.
+  const amt = (cents: number) => (support ? money(cents, true) : "…");
   const pct = target ? Math.round((pledged / target) * 100) : 0;
   // What's really coming in: the last two AIMS paychecks (one month), after taxes.
   const recentPay = (stmts.data ?? []).slice(0, 2);
-  const payNow = recentPay.length ? Math.round(afterTax(recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length))) : null;
-  const promisedPay = Math.round(afterTax(pledged * (1 - fee / 100) + aimsMonthly));
+  const payNow = support && recentPay.length ? Math.round(support.afterTax(recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length))) : null;
   const fits = payNow != null && payNow >= budgetNeed;
   const m = monthKey();
   const thisMonth = G.filter((g) => g.gift_date >= m && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
   const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
-  const monthlyIds = new Set(pl.filter((p) => activePledge(p) && notAims(p.partner_id)).map((p) => p.partner_id));
+  const monthlyIds = support?.monthlyIds ?? new Set<string>();
 
   // Thank-yous: every one-time gift, and the first gift of a monthly partner. Regular monthly gifts don't need one each month.
   const toThank = useMemo(() => G.filter((g) => !g.thanked_at && (g.kind === "one_time" || !G.some((o) => o.partner_id === g.partner_id && o.kind === "monthly" && o.gift_date < g.gift_date))), [G]);
@@ -117,7 +100,7 @@ export default function Partners() {
     const c = Math.round(parseFloat(v.replace(/[$,]/g, "")) * 100);
     if (!c) return;
     const { error } = await supabase().from("pf_settings").update({ support_goal_cents: c }).eq("id", 1);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     goal.reload();
   }
   async function setPct(col: "support_tax_pct" | "support_fee_pct", label: string, now: number) {
@@ -126,7 +109,7 @@ export default function Partners() {
     const n = parseFloat(v);
     if (!(n >= 0 && n < 100)) return toast("Use a number from 0 to 99");
     const { error } = await supabase().from("pf_settings").update({ [col]: n }).eq("id", 1);
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     goal.reload();
   }
   async function addPartner(form: HTMLFormElement) {
@@ -134,7 +117,7 @@ export default function Partners() {
     const row = { first_name: String(f.get("first") ?? "").trim(), last_name: String(f.get("last") ?? "").trim(), phone: String(f.get("phone") ?? "").trim() || null, email: String(f.get("email") ?? "").trim() || null };
     if (!row.first_name && !row.last_name) return toast("Add a name");
     const { data, error } = await supabase().from("pf_partners").insert(row).select("id").single();
-    if (error) return toast(error.message);
+    if (error) return toastError(error);
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${data.id}`;
   }
 
@@ -164,21 +147,21 @@ export default function Partners() {
 
   return (
     <>
-      <div className="page-head"><div><h1>Partners</h1><p className="muted">{(partners.data ?? []).length} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
+      <div className="page-head"><div><h1>Partners</h1><p className="muted">{partners.data ? partners.data.length : "…"} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
         <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
 
-      <div className="card row-list">
+      <div className="card row-list wrap-subs">
         <div className="li"><b>Your monthly money</b></div>
         <div className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 24 }}>💵</span>
           <div className="grow"><div className="sub">Coming in now</div>
-            <div style={{ fontSize: 22, fontWeight: 800 }}>{payNow != null ? `${money(payNow, true)} a month` : "Bring in an AIMS statement"}</div>
-            <div className="sub">{payNow != null ? `Your last ${recentPay.length} AIMS paycheck${recentPay.length > 1 ? "s" : ""}${tax ? `, less ${tax}% taxes${housing ? " (not on the housing allowance)" : ""}` : ""}. ` : ""}If every promise comes in: {money(promisedPay, true)}.</div></div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{payNow != null ? `${money(payNow, true)} a month` : support && stmts.data ? "Bring in an AIMS statement" : "…"}</div>
+            <div className="sub">{payNow != null ? `Your last ${recentPay.length} AIMS paycheck${recentPay.length > 1 ? "s" : ""}${tax ? `, less ${tax}% taxes${housing ? " (not on the housing allowance)" : ""}` : ""}. ` : ""}If every promise comes in: {amt(promisedPay)}.</div></div>
         </div>
         <Link href="/budget/" className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 24 }}>🧾</span>
           <div className="grow"><div className="sub">Your budget</div>
-            <div style={{ fontSize: 22, fontWeight: 800 }}>{money(budgetNeed, true)} a month</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{amt(budgetNeed)} a month</div>
             <div className="sub">All of this month&apos;s funds added up</div></div>
           <span className="muted">›</span>
         </Link>
@@ -191,8 +174,8 @@ export default function Partners() {
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             <span style={{ fontSize: 24 }}>🎯</span>
             <div className="grow"><div className="sub">To raise</div>
-              <div style={{ fontSize: 22, fontWeight: 800 }}>{target > pledged ? `${money(target - pledged, true)} more a month` : "Covered 🎉"}</div>
-              <div className="sub">Partners promise {money(pledged, true)} of the {money(target, true)} a month your budget needs · {monthlyIds.size} monthly partners</div></div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{!support ? "…" : toRaise ? `${money(toRaise, true)} more a month` : target ? "Covered 🎉" : "No goal set yet"}</div>
+              <div className="sub">{support ? <>Partners promise {money(pledged, true)} of the {money(target, true)} a month {budgetNeed ? "your budget needs" : "you're aiming for"} · {monthlyIds.size} monthly partners</> : "Adding it up…"}</div></div>
           </div>
           <div style={{ height: 10, background: "var(--gry-s)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
           {showGoal ? (
@@ -206,11 +189,11 @@ export default function Partners() {
               </div>
             </div>
           ) : <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setShowGoal(true)}>How is this worked out?</button>}
-          <div className="sub">{money(thisMonth, true)} from partners so far this month</div>
+          <div className="sub">{gifts.data ? money(thisMonth, true) : "…"} from partners so far this month</div>
         </div>
       </div>
 
-      {partners.data && tasks.data && gifts.data && (
+      {support && tasks.data && gifts.data && cardsToThank.data && yearStmts.data && (
         <div className="card row-list">
           <div className="li"><b>👉 Your next step</b></div>
           {nextSteps[0] ? (
@@ -252,7 +235,7 @@ export default function Partners() {
       )}
 
       <div className="card row-list">
-        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups ({(tasks.data ?? []).length})</b>
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups{tasks.data ? ` (${tasks.data.length})` : ""}</b>
           <div className="btn-row"><Link href="/partners/rules/" className="btn ghost sm">Rules</Link><button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div></div>
         {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
         {(tasks.data ?? []).slice(0, moreTasks ? undefined : 4).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, useQuery } from "@/lib/data";
+import { refreshAll, toastError, useQuery } from "@/lib/data";
 import { money } from "@/lib/format";
 import { targets } from "@/lib/moves";
 import type { Fund } from "@/lib/types";
@@ -23,7 +23,7 @@ export default function ExtraMoneyPlan() {
       ...(extra ? [sb.from("pf_funds").update({ spare_rank: null }).eq("id", extra.id)] : []),
     ]);
     const err = results.find((r) => r.error)?.error;
-    if (err) { toast(err.message); funds.reload(); } else refreshAll();
+    if (err) { toastError(err); funds.reload(); } else refreshAll();
   }
   const move = (i: number, d: number) => { const n = [...list]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); saveOrder(n); };
   const setCap = (f: Fund, v: string) => {
