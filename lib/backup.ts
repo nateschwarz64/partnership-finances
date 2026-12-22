@@ -53,6 +53,12 @@ async function readAll(sb: any, name: string, again = true): Promise<Record<stri
 export const rowsIn = (c: Copy) => Object.values(c.tables).reduce((n, r) => n + r.length, 0);
 export const copyName = (c: Copy) => `partnership-finances-copy-${new Date(c.made_at).toLocaleDateString("en-CA")}.json`;
 
+// The midnight copy: a script on Nate's Google account that saves to his Drive when something changed (public/midnight-copy).
+// The app only sees how it's going; the key itself is shown once and kept nowhere here.
+export type CopyStatus = { on_since: string | null; checked_at: string | null; saved_at: string | null };
+// It looks every night, so three quiet days means it stopped.
+export const copyStopped = (s: CopyStatus | null, now = Date.now()) => !!s?.on_since && now - Date.parse(s.checked_at ?? s.on_since) > 3 * 86400000;
+
 // When this device last saved a copy, so Home can suggest a new one after two weeks.
 const LAST = "pf-last-copy";
 export const COPY_EVERY_DAYS = 14;

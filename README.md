@@ -31,3 +31,5 @@ Migrations live in `supabase/migrations/` (numbered from 0101 so they never clas
 ## Copies
 
 More › Save a copy downloads everything in the app as one file (receipt photos aren't in it). Keep it somewhere private; never commit one. To put rows back, turn the file into SQL with `node scripts/restore-copy.mjs <copy.json> <out folder>` and run the files in order in the Supabase SQL editor. It only adds what's missing. For a new, empty project, run every migration first and add `--new-project`.
+
+The midnight copy does the same by itself: `public/midnight-copy/` is an Apps Script that runs on Nate's own Google account and saves to his Drive when something changed. The app fills in a key made on that page. The key can only read, only its hash is stored (`pf_copy_status`), and it can be turned off in the app. If it misses three nights, Home says so.

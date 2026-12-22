@@ -1,0 +1,98 @@
+/**
+ * Partnership & Finances: midnight copy.
+ *
+ * Runs on your own Google account a little after midnight. It asks the app for everything, and if anything changed
+ * since the last copy it saves one file to a "Partnership & Finances copies" folder in your Drive. Nothing goes anywhere else.
+ * Google only lets it see files it made itself, not the rest of your Drive.
+ *
+ * Get this from the app (More > Save a copy), which fills in the key. Keep the key private: it can read everything in the app.
+ * To stop: turn it off in the app, then delete this script.
+ */
+var COPY_KEY = 'PASTE_KEY_HERE';
+
+// The app's address and public key (safe to share: they open nothing on their own).
+var SUPABASE_URL = 'https://ynurynrgairthticokox.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_5kDbwoCegVL5Jrzv7SkZDg_CYIU4DJz';
+var FOLDER = 'Partnership & Finances copies';
+var KEEP = 30; // newest copies to keep, plus the first one of every month
+
+/** Run this once. It saves the first copy and sets up the rest. */
+function setup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'midnightCopy') ScriptApp.deleteTrigger(t); });
+  midnightCopy();
+  ScriptApp.newTrigger('midnightCopy').timeBased().everyDays(1).atHour(0).inTimezone('America/Denver').create();
+  Logger.log('All set. A new copy is saved after midnight whenever something changed.');
+}
+
+function midnightCopy() {
+  var tables = {};
+  ask_('pf_copy_tables', {}).forEach(function (name) { tables[name] = readAll_(name, true); });
+  var body = JSON.stringify(tables), print = fingerprint_(body);
+  var props = PropertiesService.getScriptProperties(), folder = folder_(props);
+  var changed = props.getProperty('LAST') !== print || !copies_(folder).length;
+  if (changed) {
+    var now = new Date();
+    var name = 'partnership-finances-copy-' + Utilities.formatDate(now, 'America/Denver', 'yyyy-MM-dd-HHmm') + '.json';
+    var file = '{"app":"partnership-finances","format":1,"made_at":"' + now.toISOString() + '","tables":' + body + '}';
+    Drive.Files.create({ name: name, parents: [folder] }, Utilities.newBlob(file, 'application/json', name), { fields: 'id' });
+    props.setProperty('LAST', print);
+    tidy_(folder);
+  }
+  ask_('pf_copy_done', { p_saved: changed });
+  Logger.log(changed ? 'Saved a new copy.' : 'Nothing changed since the last copy.');
+}
+
+// Every row of one table, checked against the table's own count. If it changed while reading, read it once more.
+function readAll_(name, again) {
+  var rows = [], page;
+  do {
+    page = ask_('pf_copy_rows', { p_table: name, p_from: rows.length });
+    rows = rows.concat(page.rows);
+  } while (page.rows.length && rows.length < page.count);
+  if (rows.length === page.count) return rows;
+  if (again) return readAll_(name, false);
+  throw new Error('The copy of ' + name + ' came out short, so nothing was saved. It tries again tomorrow.');
+}
+
+function ask_(fn, args) {
+  args.p_key = COPY_KEY;
+  var res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { apikey: SUPABASE_KEY }, payload: JSON.stringify(args)
+  });
+  var text = res.getContentText();
+  if (res.getResponseCode() >= 300) {
+    throw new Error(/Not allowed/.test(text) ? 'The app turned this key down. Make a new one in More > Save a copy.' : 'The app answered ' + res.getResponseCode() + '. It tries again tomorrow.');
+  }
+  return text ? JSON.parse(text) : null;
+}
+
+function fingerprint_(s) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8));
+}
+
+// The folder made the first time (found by its id, so you can rename or move it). Made again if it was deleted.
+function folder_(props) {
+  var id = props.getProperty('FOLDER_ID');
+  if (id) { try { if (!Drive.Files.get(id, { fields: 'id,trashed' }).trashed) return id; } catch (e) { /* gone */ } }
+  id = Drive.Files.create({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }, null, { fields: 'id' }).id;
+  props.setProperty('FOLDER_ID', id);
+  return id;
+}
+
+// Copies in the folder, newest first.
+function copies_(folder) {
+  var out = [], token;
+  do {
+    var r = Drive.Files.list({ q: "'" + folder + "' in parents and trashed = false", orderBy: 'createdTime desc', pageSize: 100, pageToken: token, fields: 'nextPageToken,files(id,name)' });
+    out = out.concat(r.files || []); token = r.nextPageToken;
+  } while (token);
+  return out.filter(function (f) { return /^partnership-finances-copy-\d{4}-\d{2}/.test(f.name); });
+}
+
+// Older copies go to the Drive trash, except the first one of each month.
+function tidy_(folder) {
+  var all = copies_(folder), firstOf = {};
+  all.forEach(function (f) { firstOf[f.name.slice(26, 33)] = f.id; }); // newest first, so the last one seen is the month's first
+  all.slice(KEEP).forEach(function (f) { if (firstOf[f.name.slice(26, 33)] !== f.id) Drive.Files.update({ trashed: true }, f.id); });
+}
