@@ -1,4 +1,4 @@
-// Turns a saved copy (More > Save a copy) into SQL that puts its rows back. It only writes files; it connects to nothing.
+// Turns a saved copy (More > Save a copy, or one the midnight copy put in Drive) into SQL that puts its rows back. It only writes files; it connects to nothing.
 //
 //   node scripts/restore-copy.mjs copy.json out/               put back rows that are missing; never changes a row that's still there
 //   node scripts/restore-copy.mjs copy.json out/ --new-project  fill a new, empty project after running every migration
@@ -12,7 +12,7 @@ const MAX_BYTES = 400_000; // the SQL editor turns away very long queries
 
 export function restoreSql(copy, { newProject = false } = {}) {
   if (copy?.app !== "partnership-finances" || copy.format !== 1) throw new Error("That isn't a copy made by this app.");
-  const head = `-- Partnership & Finances copy from ${copy.made_at}\nbegin;\nset local session_replication_role = replica; -- keep rows exactly as saved\n`;
+  const head = `-- Partnership & Finances copy from ${new Date(copy.made_at).toISOString()}\nbegin;\nset local session_replication_role = replica; -- keep rows exactly as saved\n`;
   const names = Object.keys(copy.tables);
   for (const n of names) if (!/^pf_[a-z_]+$/.test(n)) throw new Error(`Unexpected table ${n}`);
   const parts = [];

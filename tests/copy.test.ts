@@ -33,7 +33,7 @@ const everything = async (db: PGlite) => Object.fromEntries(await Promise.all(Ob
 test("no table is left out of the copy", async () => {
   const db = await freshDb();
   const real = await rows<{ t: string; k: string[] }>(db, `select c.relname::text t, (select array_agg(a.attname::text order by array_position(i.indkey::int2[], a.attnum)) from pg_index i join pg_attribute a on a.attrelid = c.oid and a.attnum = any(i.indkey) where i.indrelid = c.oid and i.indisprimary) k
-    from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'pf\\_%'`);
+    from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'pf\\_%' and c.relname <> 'pf_copy_status'`);
   expect(Object.fromEntries(real.map((r) => [r.t, r.k]))).toEqual(COPY_TABLES);
 });
 

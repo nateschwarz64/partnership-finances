@@ -6,6 +6,7 @@ import { toast, toastError } from "@/lib/data";
 import { shortDate } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
+import { MidnightCopy } from "@/components/MidnightCopy";
 
 // Everything in the app as one file to keep, in case something ever goes wrong.
 export default function SaveCopy() {
@@ -45,8 +46,9 @@ export default function SaveCopy() {
             <b><Icon name="check" size="sm" /> Ready: {rowsIn(copy).toLocaleString("en-US")} records</b>
             <button className="btn pri" style={{ minHeight: 46 }} onClick={save}><Icon name="download" />Save the file</button>
           </>}
-        <p className="small muted">{last ? `Last saved from this device ${shortDate(last)}. ` : ""}Home reminds you after two weeks.</p>
+        <p className="small muted">{last ? `Last saved from this device ${shortDate(last)}. ` : ""}Home reminds you after two weeks, unless the midnight copy is on.</p>
       </section>
+      <MidnightCopy />
       <section className="card card-pad small" style={{ display: "grid", gap: 6 }}>
         <b>Good to know</b>
         <p>Keep it somewhere private, like your own Google Drive or computer. It has names and amounts in it, so don&apos;t email it or share it.</p>
