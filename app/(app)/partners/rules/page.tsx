@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { EVERY, PEOPLE, TASK_ICON, TASK_LABEL, WHO_LABEL, pname, type Partner, type Rule, type RuleWho, type TaskKind } from "@/lib/partners";
 import { PartnerSearch } from "@/components/PartnerSearch";
 
@@ -35,10 +36,7 @@ export default function Rules() {
     rules.reload();
   }
   async function remove(r: Rule) {
-    if (!window.confirm("Remove this rule? Follow-ups it already made stay.")) return;
-    const { error } = await supabase().from("pf_task_rules").delete().eq("id", r.id);
-    if (error) return toastError(error);
-    rules.reload();
+    if (await removeRow("pf_task_rules", r.id, "Removed the rule. Follow-ups it already made stay")) rules.reload();
   }
   const when = (r: Rule) => r.trigger === "birthday" ? "On their birthday" : r.trigger === "anniversary" ? "On their anniversary" : EVERY.find(([d]) => d === r.every_days)?.[1] ?? `Every ${r.every_days} days`;
 

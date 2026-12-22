@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, monthKey } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -79,8 +80,7 @@ export default function Wars() {
   }
   async function removeContender(id: string) {
     cons.set((cons.data ?? []).filter((c) => c.id !== id));
-    const { error } = await supabase().from("pf_war_contenders").delete().eq("id", id);
-    if (error) { toastError(error); cons.reload(); }
+    if (!(await removeRow("pf_war_contenders", id, "Removed"))) cons.reload();
   }
   async function addWar() {
     const name = window.prompt("Name the war (e.g. Pizza Wars)")?.trim();
@@ -97,10 +97,8 @@ export default function Wars() {
     if (error) { toastError(error); wars.reload(); }
   }
   async function removeWar(w: War) {
-    if (!window.confirm(`Delete ${w.name}?`)) return;
     wars.set((wars.data ?? []).filter((x) => x.id !== w.id));
-    const { error } = await supabase().from("pf_wars").delete().eq("id", w.id);
-    if (error) { toastError(error); wars.reload(); }
+    if (!(await removeRow("pf_wars", w.id, `Removed ${w.name}`))) wars.reload();
   }
 
   return (

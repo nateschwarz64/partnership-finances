@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { supabase } from "@/lib/supabase";
 import { cleanUrl, siteName } from "@/lib/format";
 import { MEDICAID, isShowing, repeatText, whenText, type Reminder } from "@/lib/reminders";
@@ -34,10 +35,8 @@ export default function Reminders() {
     setEdit(null); refreshAll();
   }
   async function remove(r: Partial<Reminder>) {
-    if (!r.id || !window.confirm(`Remove "${r.title}"?`)) return;
-    const { error } = await supabase().from("pf_reminders").delete().eq("id", r.id);
-    if (error) return toastError(error);
-    setEdit(null); toast("Removed"); refreshAll();
+    if (!r.id || !(await removeRow("pf_reminders", r.id, `Removed "${r.title}"`))) return;
+    setEdit(null); refreshAll();
   }
 
   return (

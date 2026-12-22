@@ -14,7 +14,7 @@ export default function Receipts() {
   const list = useQuery<Row[]>("receipts_all", (sb) => sb.from("pf_receipts")
     .select("*,tx:pf_transactions!pf_receipts_tx_id_fkey(payee_key,description,memo,amount_cents,tx_date)").order("created_at", { ascending: false }).limit(200));
   async function remove(r: Row) {
-    if (!window.confirm("Delete this receipt photo?")) return;
+    if (!window.confirm("Delete this receipt photo? The photo can't be brought back.")) return;
     list.set((list.data ?? []).filter((x) => x.id !== r.id));
     const { error } = await deleteReceipt(r);
     if (error) { toastError(error); list.reload(); } else { toast("Deleted"); refreshAll(); }

@@ -147,7 +147,7 @@ function BillForm({ month, utils, bills, onClose, onSaved }: { month: string; ut
     for (const u of utils) {
       const amt = num(v(u.id, "amount_cents"));
       const b = existing(u.id);
-      if (amt === null) { if (b && vals[`${m}|${u.id}`]?.amount_cents === "") await sb.from("pf_utility_bills").delete().eq("id", b.id); continue; }
+      if (amt === null) { if (b && vals[`${m}|${u.id}`]?.amount_cents === "") { const { error } = await sb.from("pf_utility_bills").delete().eq("id", b.id); if (error) toastError(error); } continue; }
       const peak = num(v(u.id, "peak_cents"));
       const row = { utility_id: u.id, month: `${m}-01`, amount_cents: Math.round(amt * 100), usage: num(v(u.id, "usage")), on_peak_usage: num(v(u.id, "on_peak_usage")), peak_cents: peak === null ? null : Math.round(peak * 100) };
       const { error } = await sb.from("pf_utility_bills").upsert(row, { onConflict: "utility_id,month" });

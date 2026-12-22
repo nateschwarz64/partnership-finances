@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { GiverPicker } from "@/components/GiverPicker";
@@ -40,10 +41,7 @@ export default function Held() {
     if (error) { toastError(error); gifts.reload(); } else refreshAll();
   }
   async function remove(g: Gift) {
-    if (!window.confirm(`Remove the gift from ${g.giver}?`)) return;
-    const { error } = await supabase().from("pf_fund_gifts").delete().eq("id", g.id);
-    if (error) return toastError(error);
-    gifts.reload(); refreshAll();
+    if (await removeRow("pf_fund_gifts", g.id, `Removed the gift from ${g.giver}`)) refreshAll();
   }
 
   return (

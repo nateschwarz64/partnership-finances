@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, toastError, useQuery } from "@/lib/data";
+import { hideRow } from "@/lib/removed";
 import { addMonths, cleanUrl, money, monthKey, monthLabel, siteName } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -53,8 +54,7 @@ export default function Bills() {
   const paused = (bills.data ?? []).filter((b) => b.paused_at);
   async function remove(b: Partial<Bill>) {
     if (!b.id || !window.confirm(`Remove ${b.name}?`)) return;
-    const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", b.id);
-    if (error) return toastError(error);
+    if (!(await hideRow("pf_bills", b.id, `Removed ${b.name}`))) return;
     setEdit(null); bills.reload(); sugg.reload();
   }
   const addSuggestion = (s: Suggestion) => save({ name: store.name({ payee_key: s.payee_key, description: s.description }), payee_key: s.payee_key,
