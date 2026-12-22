@@ -7,7 +7,7 @@ import type { Fund, FundMonth } from "@/lib/types";
 import Link from "next/link";
 import { useQuery } from "@/lib/data";
 import { hideRow } from "@/lib/removed";
-import { emergencySaved, emergencyTarget, monthSpend } from "@/lib/emergency";
+import { emergencyNow } from "@/lib/emergency";
 
 export type GoalBalance = { fund_id: string; put_in_cents: number; spent_cents: number; spent_this_month_cents: number };
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString("en-US", { month: "long" }));
@@ -60,14 +60,7 @@ export function GoalCard({ f, b, month, onEdit }: { f: Fund; b: GoalBalance | un
 // so it's the same number as on "Where our money is". The monthly set-aside is money to move from checking.
 export function EmergencyCard({ f, month, fm, funds, goalBal, onEdit }: { f: Fund; month: string; fm: FundMonth[]; funds: Fund[]; goalBal: GoalBalance[]; onEdit: () => void }) {
   const accts = useQuery<{ kind: string; today_cents: number | null }[]>("accounts_today", (sb) => sb.rpc("pf_account_today"));
-  const savings = (accts.data ?? []).filter((a) => a.kind === "savings").reduce((t, a) => t + (a.today_cents ?? 0), 0);
-  const others = funds.filter((g) => g.saving && g.slug !== "emergency" && g.kept_in === "savings")
-    .reduce((t, g) => { const b = goalBal.find((x) => x.fund_id === g.id); return t + Math.max(0, (b?.put_in_cents ?? 0) - (b?.spent_cents ?? 0)); }, 0);
-  const spend = monthSpend(fm, funds);
-  const target = emergencyTarget(f, spend);
-  const saved = emergencySaved(savings, others, target);
-  const row = fm.find((x) => x.fund_id === f.id && x.month === month);
-  const toMove = row ? Math.max(0, row.budget_cents - row.spent_cents) : 0;
+  const { spend, target, saved, toMove } = emergencyNow({ f, fm: fm.filter((x) => x.month === month), funds, goalBal, accts: accts.data ?? [] });
   const pct = target ? Math.min(100, (100 * saved) / target) : 0;
   return (
     <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
@@ -155,7 +148,7 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
               <option value={0}>Any time</option>
               {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>}
           </div>}
-          {fund?.slug === "taxes" ? <div className="small muted">What it sets aside each month is worked out from your pay on Home › Our finances, and changes when your pay does.</div>
+          {fund?.slug === "taxes" ? <div className="small muted">What it sets aside each month is worked out from your pay on More › Our finances, and changes when your pay does.</div>
           : <label className="small">Set aside each month<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} placeholder={suggest ? `$${suggest} (suggested)` : "$0"} /></label>}
           {!fund?.id && openNow && (
             <label className="small">It opens this month. How much can you spend on it this year?

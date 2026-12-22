@@ -1,21 +1,21 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toastError, useQuery } from "@/lib/data";
 import { hideRow } from "@/lib/removed";
 import { useSupport } from "@/lib/support";
+import { useTaxes, type TaxEstimate } from "@/lib/taxes";
 import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
 
 type Source = { id: string; name: string; kind: "salary" | "housing_allowance" | "other"; monthly_gross_cents: number; person: string | null; notes: string | null; sort: number };
 type Tx = { amount_cents: number; month: string; fund: { slug: string; name: string; kind: string; sort: number } | null; category: { name: string } | null };
 type Acct = { id: string; name: string; kind: string; balance_cents: number | null; balance_on: string | null };
 type Household = { household_size: number | null; household_notes: string | null; tax_children: number };
-type TaxEstimate = { year: number; pay_cents: number; housing_cents: number; std_deduction_cents: number; taxable_cents: number; federal_before_credit_cents: number; children: number; child_credit_cents: number; federal_cents: number; state_cents: number; total_cents: number; monthly_cents: number; federal_quarter_cents: number; state_quarter_cents: number };
 const KIND_LABEL = { salary: "Salary", housing_allowance: "Housing allowance", other: "Other" };
 // Funds whose categories matter in a benefits interview (shelter, utilities, insurance, medical, childcare).
 const DETAIL_FUNDS = ["house", "health", "insur"];
 
-// Our finances at a glance, shown on Home: to talk through our money with someone else, and to save as a PDF to share.
+// Our finances at a glance (More > Our finances): to talk through our money with someone else, and to save as a PDF to share.
 export function Overview() {
   const thisMonth = monthKey();
   const from = addMonths(thisMonth, -3), to = addMonths(thisMonth, -1);
@@ -36,14 +36,7 @@ export function Overview() {
     const list = [...by.entries()].sort((a, b) => a[1].sort - b[1].sort).map(([n, x]) => [n, x.total / months.length] as [string, number]);
     return { months: months.length, list, total: list.reduce((s, [, v]) => s + v, 0) };
   }, [ubills.data]);
-  const tax = useQuery<TaxEstimate>("tax_estimate", (sb) => sb.rpc("pf_tax_estimate"));
-  const taxFund = useQuery<{ monthly_budget_cents: number } | null>("tax_fund", (sb) => sb.from("pf_funds").select("monthly_budget_cents").eq("slug", "taxes").is("archived_at", null).maybeSingle());
-  // A new tax year (January) changes the estimate with nothing else edited: bring the Taxes fund along.
-  useEffect(() => {
-    if (!tax.data || !taxFund.data || taxFund.data.monthly_budget_cents === tax.data.monthly_cents) return;
-    (async () => { const { error } = await supabase().rpc("pf_refresh_taxes"); if (!error) taxFund.reload(); })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tax.data, taxFund.data]);
+  const { tax, taxFund } = useTaxes();
   const gifts = useQuery<{ partner_id: string | null; amount_cents: number }[]>(`gifts3p:${from}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents").gte("gift_date", from).lt("gift_date", thisMonth));
 
   const costs = useMemo(() => {
@@ -87,7 +80,7 @@ export function Overview() {
   return (
     <div className="overview" id="overview">
       <div className="page-head">
-        <div><h2>Our finances</h2><p className="muted">As of {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. Averages use {monthLabel(from)} to {monthLabel(to)}.</p></div>
+        <div><h1>Our finances</h1><p className="muted">As of {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. Averages use {monthLabel(from)} to {monthLabel(to)}.</p></div>
         <div className="btn-row no-print">
           <button className="btn" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
           <button className="btn pri" onClick={() => window.print()}>Save as PDF</button>

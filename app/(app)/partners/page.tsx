@@ -1,16 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { toast, toastError, useQuery } from "@/lib/data";
+import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, monthKey, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 import { GiftCardRow, type GiftCard } from "@/components/GiftCards";
 import { matchPeriods } from "@/lib/statements";
 import { useSupport } from "@/lib/support";
+import { isThisWeek } from "@/lib/week";
+import { WeekCare } from "@/components/Week";
 
-type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither";
+type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither" | "unheard";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
 const LIST_FILTERS: [Filter, string][] = [["signal", "Signal"], ["email", "Email"], ["both", "Both lists"], ["neither", "Neither list"]];
 
@@ -18,21 +21,26 @@ const LIST_CHIP = { fontSize: 11, padding: "1px 7px", borderRadius: 10, backgrou
 
 type Stmt = { id: string; pay_date: string; gross_cents: number; fee_cents: number; to_reserves_cents: number; from_reserves_cents: number; from_aims_cents: number; net_pay_cents: number; reserve_balance_cents: number | null };
 
-// Partners at a glance: support against the goal, who to thank, what to follow up on, and everyone.
-export default function Partners() {
+// Partners at a glance: who to reach out to and thank, then support against the goal, and everyone.
+export default function PartnersPage() {
+  return <Suspense><Partners /></Suspense>;
+}
+function Partners() {
   const { partners, pledges, settings: goal, aimsIds, now: support } = useSupport();
   const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
+  const toThank = useQuery<Gift[]>("gifts_to_thank", (sb) => sb.rpc("pf_gifts_to_thank")).data ?? [];
   const cardsToThank = useQuery<GiftCard[]>("gift_cards_to_thank", (sb) => sb.from("pf_gift_cards").select("*").is("thanked_at", null).not("giver", "is", null).order("given_on"));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = !yearStmts.data ? 0 : matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data).filter((r) => !r.stmt).length;
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
-  // Make any follow-ups the rules call for (a week ahead), then show them.
-  useEffect(() => { supabase().rpc("pf_run_task_rules").then(({ data }: { data: number | null }) => { if (data) tasks.reload(); }); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  // "See who" on the monthly update comes here with ?list=none.
+  const qs = useSearchParams();
+  const listTop = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (qs.get("list") === "none") { setFilter("unheard"); setTimeout(() => listTop.current?.scrollIntoView({ block: "start" }), 300); } }, [qs]);
   const [showGoal, setShowGoal] = useState(false);
   const [moreThanks, setMoreThanks] = useState(false);
   const [moreTasks, setMoreTasks] = useState(false);
@@ -56,12 +64,16 @@ export default function Partners() {
   const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
   const monthlyIds = support?.monthlyIds ?? new Set<string>();
 
-  // Thank-yous: every one-time gift, and the first gift of a monthly partner. Regular monthly gifts don't need one each month.
-  const toThank = useMemo(() => G.filter((g) => !g.thanked_at && (g.kind === "one_time" || !G.some((o) => o.partner_id === g.partner_id && o.kind === "monthly" && o.gift_date < g.gift_date))), [G]);
-
   const hhName = new Map((households.data ?? []).map((h) => [h.id, h.name]));
   const ninety = new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA");
+  // Monthly households where nobody gets either update.
+  const unheard = (() => {
+    const key = (p: { id: string; household_id: string | null }) => p.household_id ?? p.id;
+    const all = partners.data ?? [], hears = new Set(all.filter((p) => p.in_signal || p.in_email_list).map(key));
+    return new Set(all.filter((p) => monthlyIds.has(p.id) && !hears.has(key(p))).map((p) => p.id));
+  })();
   const list = (partners.data ?? []).filter((p) => {
+    if (filter === "unheard" && !unheard.has(p.id)) return false;
     if (filter === "monthly" && !monthlyIds.has(p.id)) return false;
     if (filter === "occasional" && (monthlyIds.has(p.id) || !lastGift.has(p.id))) return false;
     if (filter === "prays" && !p.prays) return false;
@@ -121,34 +133,53 @@ export default function Partners() {
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/p/?id=${data.id}`;
   }
 
-  // One clear next step, then the few after it. Order: follow-ups due, thank-yous, statements, reaching out.
-  const todayIso = new Date().toLocaleDateString("en-CA");
-  const nextSteps = (() => {
-    const out: { icon: string; text: string; why: string; href: string }[] = [];
-    const link = (id: string | null | undefined) => (id ? `/partners/p/?id=${id}` : "/partners/");
-    for (const t of (tasks.data ?? []).filter((t) => t.due_on && t.due_on <= todayIso).slice(0, 3))
-      out.push({ icon: "✅", text: t.title, why: `Follow-up due ${shortDate(t.due_on!)}`, href: link(t.partner_id) });
-    for (const g of toThank.slice(0, 3)) {
-      const who = g.partner_id ? pname(byId.get(g.partner_id)) : g.donor_name || "a giver";
-      out.push({ icon: "🙏", text: `Thank ${who}`, why: `${money(g.amount_cents)} on ${shortDate(g.gift_date)}`, href: link(g.partner_id) });
-    }
-    for (const c of (cardsToThank.data ?? []).slice(0, 2))
-      out.push({ icon: "🎁", text: `Thank ${c.giver}`, why: `${money(c.amount_cents)} ${c.store} gift card on ${shortDate(c.given_on)}`, href: c.partner_id ? link(c.partner_id) : "/partners/gift-cards/" });
-    if (yearStmts.data) {
-      const miss = matchPeriods(new Date().getFullYear(), todayIso, yearStmts.data).filter((r) => !r.stmt);
-      const last = miss[miss.length - 1];
-      if (last) out.push({ icon: "📄", text: `Bring in the AIMS statement for ${last.label}`, why: miss.length > 1 ? `${miss.length} this year are missing` : `Payday was around ${shortDate(last.payday)}`, href: "/partners/import/" });
-    }
-    const quiet = (partners.data ?? []).filter((p) => monthlyIds.has(p.id) && (!p.last_contact_on || p.last_contact_on < ninety))
-      .sort((a, b) => (a.last_contact_on ?? "").localeCompare(b.last_contact_on ?? ""));
-    for (const p of quiet.slice(0, 2)) out.push({ icon: "💬", text: `Reach out to ${pname(p)}`, why: p.last_contact_on ? `Last in touch ${shortDate(p.last_contact_on)}` : "Monthly partner, no contact logged yet", href: link(p.id) });
-    return out;
-  })();
+  async function addTo(id: string, col: "in_signal" | "in_email_list", name: string) {
+    const { error } = await supabase().from("pf_partners").update({ [col]: true }).eq("id", id);
+    if (error) return toastError(error);
+    toast(`Added ${name} to the ${col === "in_signal" ? "Signal" : "email"} list`); refreshAll();
+  }
+  const later = (tasks.data ?? []).filter((t) => !isThisWeek(t));
 
   return (
     <>
       <div className="page-head"><div><h1>Partners</h1><p className="muted">{partners.data ? partners.data.length : "…"} people{rows.length !== list.length ? ` in ${rows.length} households and singles` : ""}</p></div>
         <div className="btn-row"><button className="btn pri" onClick={() => setAdding(!adding)}>Add a partner</button></div></div>
+
+      {adding && (
+        <form className="card" style={{ padding: 14, display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPartner(e.currentTarget); }}>
+          <b>New partner</b>
+          <div className="form-2">
+            <label className="field"><span>First name</span><input className="input" name="first" autoFocus /></label>
+            <label className="field"><span>Last name</span><input className="input" name="last" /></label>
+            <label className="field"><span>Phone</span><input className="input" name="phone" inputMode="tel" /></label>
+            <label className="field"><span>Email</span><input className="input" name="email" inputMode="email" /></label>
+          </div>
+          <div className="btn-row"><button className="btn pri">Add</button><button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
+        </form>
+      )}
+
+      <WeekCare />
+
+      <div id="thanks" style={{ scrollMarginTop: 72 }}>
+        {toThank.length + (cardsToThank.data ?? []).length > 0 && (
+          <div className="card row-list">
+            <div className="li"><b>🙏 Thank-yous to send ({toThank.length + (cardsToThank.data ?? []).length})</b></div>
+            {(cardsToThank.data ?? []).map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cardsToThank.reload()} />)}
+            {toThank.slice(0, moreThanks ? 30 : 3).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
+            {toThank.length > 3 && <button className="li linklike" onClick={() => setMoreThanks(!moreThanks)}>{moreThanks ? "Show less" : `Show ${toThank.length - 3} more`}</button>}
+          </div>
+        )}
+      </div>
+
+      <div className="card row-list">
+        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Coming up{later.length ? ` (${later.length})` : ""}</b>
+          <button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div>
+        {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
+        {later.slice(0, moreTasks ? undefined : 4).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
+        {later.length > 4 && <button className="li linklike" onClick={() => setMoreTasks(!moreTasks)}>{moreTasks ? "Show less" : `Show ${later.length - 4} more`}</button>}
+        {tasks.data && !later.length && !addingTask && <div className="li muted small">Nothing after this week yet.</div>}
+        <Link href="/partners/rules/" className="li">How often we reach out ›</Link>
+      </div>
 
       <div className="card row-list wrap-subs">
         <div className="li"><b>Your monthly money</b></div>
@@ -184,7 +215,7 @@ export default function Partners() {
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Taxes taken out after your pay, on everything except the housing allowance (%)", tax)}>Taxes: {tax}%</button>
                 <button className="btn ghost sm" onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
-                <Link href="/#overview" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
+                <Link href="/more/finances/" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
                 {!budgetNeed && <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>}
               </div>
             </div>
@@ -193,65 +224,21 @@ export default function Partners() {
         </div>
       </div>
 
-      {support && tasks.data && gifts.data && cardsToThank.data && yearStmts.data && (
-        <div className="card row-list">
-          <div className="li"><b>👉 Your next step</b></div>
-          {nextSteps[0] ? (
-            <Link href={nextSteps[0].href} className="li" style={{ display: "flex", gap: 12, alignItems: "center", background: "var(--blu-s)" }}>
-              <span style={{ fontSize: 26 }}>{nextSteps[0].icon}</span>
-              <div className="grow"><div className="t" style={{ fontSize: 17, fontWeight: 700 }}>{nextSteps[0].text}</div><div className="sub">{nextSteps[0].why}</div></div>
-              <span className="muted">›</span>
-            </Link>
-          ) : <div className="li">🎉 You&apos;re all caught up. Nice work.</div>}
-          {nextSteps.length > 1 && <div className="li muted small">Then:</div>}
-          {nextSteps.slice(1, 4).map((x, i) => (
-            <Link key={i} href={x.href} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <span>{x.icon}</span><div className="grow"><div className="t">{x.text}</div><div className="sub">{x.why}</div></div><span className="muted">›</span>
-            </Link>
-          ))}
-        </div>
-      )}
-
-      {adding && (
-        <form className="card" style={{ padding: 14, display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPartner(e.currentTarget); }}>
-          <b>New partner</b>
-          <div className="form-2">
-            <label className="field"><span>First name</span><input className="input" name="first" autoFocus /></label>
-            <label className="field"><span>Last name</span><input className="input" name="last" /></label>
-            <label className="field"><span>Phone</span><input className="input" name="phone" inputMode="tel" /></label>
-            <label className="field"><span>Email</span><input className="input" name="email" inputMode="email" /></label>
-          </div>
-          <div className="btn-row"><button className="btn pri">Add</button><button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
-        </form>
-      )}
-
-      {toThank.length + (cardsToThank.data ?? []).length > 0 && (
-        <div className="card row-list">
-          <div className="li"><b>🙏 Thank-yous to send ({toThank.length + (cardsToThank.data ?? []).length})</b></div>
-          {(cardsToThank.data ?? []).map((c) => <GiftCardRow key={c.id} c={c} onChange={() => cardsToThank.reload()} />)}
-          {toThank.slice(0, moreThanks ? 30 : 3).map((g) => <ThankRow key={g.id} g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => gifts.reload()} />)}
-          {toThank.length > 3 && <button className="li linklike" onClick={() => setMoreThanks(!moreThanks)}>{moreThanks ? "Show less" : `Show ${toThank.length - 3} more`}</button>}
-        </div>
-      )}
-
-      <div className="card row-list">
-        <div className="li" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Follow-ups{tasks.data ? ` (${tasks.data.length})` : ""}</b>
-          <div className="btn-row"><Link href="/partners/rules/" className="btn ghost sm">Rules</Link><button className="btn ghost sm" onClick={() => setAddingTask(!addingTask)}>{addingTask ? "Close" : "Add"}</button></div></div>
-        {addingTask && <div className="li"><AddTask onDone={() => { setAddingTask(false); tasks.reload(); }} /></div>}
-        {(tasks.data ?? []).slice(0, moreTasks ? undefined : 4).map((t) => <TaskRow key={t.id} t={t} partner={t.partner_id ? byId.get(t.partner_id) : undefined} onChange={() => tasks.reload()} />)}
-        {(tasks.data ?? []).length > 4 && <button className="li linklike" onClick={() => setMoreTasks(!moreTasks)}>{moreTasks ? "Show less" : `Show ${(tasks.data ?? []).length - 4} more`}</button>}
-        {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on. Set up Rules to have them made for you.</div>}
-      </div>
-
+      <div ref={listTop} style={{ scrollMarginTop: 72 }} />
       <input className="input" type="search" placeholder="🔍 Find a partner" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
       <div className="btn-row" style={{ flexWrap: "wrap" }}>{FILTERS.map(([k, l]) => <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
       <div className="btn-row" style={{ flexWrap: "wrap", alignItems: "center" }}><span className="muted small">Update lists:</span>{LIST_FILTERS.map(([k, l]) => {
         const all = partners.data ?? [];
         const n = all.filter((p) => k === "signal" ? p.in_signal : k === "email" ? p.in_email_list : k === "both" ? p.in_signal && p.in_email_list : !p.in_signal && !p.in_email_list).length;
         return <button key={k} className={`btn sm ${filter === k ? "pri" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}>{l} ({n})</button>;
-      })}</div>
+      })}{(unheard.size > 0 || filter === "unheard") && <button className={`btn sm ${filter === "unheard" ? "pri" : ""}`} onClick={() => setFilter(filter === "unheard" ? "all" : "unheard")}>Monthly, on neither</button>}</div>
       <div className="card row-list">
-        {rows.map((r) => (
+        {rows.map((r) => filter === "unheard" ? (
+            <div key={r.key} className="li" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <div className="grow" style={{ minWidth: 0 }}><div className="t"><Link href={`/partners/p/?id=${r.link}`}>{r.name}</Link></div><div className="sub">{r.pledge ? `${money(r.pledge, true)}/mo` : ""}</div></div>
+              <button className="btn sm" onClick={() => addTo(r.link, "in_signal", r.name)}>+ Signal</button><button className="btn sm" onClick={() => addTo(r.link, "in_email_list", r.name)}>+ Email</button>
+            </div>
+        ) : (
             <Link key={r.key} href={`/partners/p/?id=${r.link}`} className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="t" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{r.name}{r.prays ? " 🙏" : ""}
@@ -262,7 +249,7 @@ export default function Partners() {
               <span className="muted">›</span>
             </Link>
         ))}
-        {partners.data && !list.length && <div className="li muted">No one matches.</div>}
+        {partners.data && !list.length && <div className="li muted">{filter === "unheard" ? "Every monthly partner gets an update 🎉" : "No one matches."}</div>}
       </div>
 
       <div className="card row-list">

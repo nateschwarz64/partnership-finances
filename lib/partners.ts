@@ -3,12 +3,12 @@ export type Partner = {
   preferred_contact: string | null; stage: string | null; prays: boolean; gives_monthly: boolean; gives_occasionally: boolean;
   in_signal: boolean; in_email_list: boolean; birthday: string | null; anniversary: string | null; last_contact_on: string | null;
   notes: string | null; tags: string[]; bank_match: string | null; details: Record<string, unknown>; archived_at: string | null;
-  household_id: string | null; how_met: string | null; church: string | null; family: string | null; aliases: string[];
+  household_id: string | null; weekly: "in" | "out" | null; how_met: string | null; church: string | null; family: string | null; aliases: string[];
 };
 export type Pledge = { id: string; partner_id: string; amount_cents: number; start_date: string | null; end_date: string | null; method: string | null; notes: string | null };
 export type Gift = { id: string; partner_id: string | null; donor_name: string | null; gift_date: string; amount_cents: number; kind: "monthly" | "one_time"; method: string | null; source: string | null; notes: string | null; thanked_at: string | null };
-export type PNote = { id: string; partner_id: string; noted_on: string; kind: string; note: string };
-export type Task = { id: string; partner_id: string | null; kind: TaskKind; title: string; due_on: string | null; assignee: string | null; done_at: string | null; rule_ids?: string[] };
+export type PNote = { id: string; partner_id: string; noted_on: string; kind: string; note: string; who: string | null };
+export type Task = { id: string; partner_id: string | null; kind: TaskKind; title: string; due_on: string | null; assignee: string | null; done_at: string | null; rule_ids?: string[]; plan: "week" | "check" | "signal" | "email" | null; plan_on: string | null; skipped: boolean };
 export type TaskKind = "thank" | "text" | "call" | "meet" | "email" | "pray" | "update" | "other";
 
 export const TASK_ICON: Record<TaskKind, string> = { thank: "🙏", text: "💬", call: "📞", meet: "☕", email: "✉️", pray: "🛐", update: "📣", other: "📌" };

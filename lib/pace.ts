@@ -1,5 +1,5 @@
 import type { Due } from "./bills";
-import type { FundMonth } from "./types";
+import type { Fund, FundMonth } from "./types";
 
 export type Pace = { state: "none" | "good" | "tight" | "over" | "done"; projected: number; billsLeft: number; billsLeftCount: number };
 
@@ -19,3 +19,11 @@ export function fundPace(f: FundMonth, due: Due[], current: boolean, elapsed: nu
   if (projected > f.budget_cents * 0.95) return { ...base, state: "tight" };
   return { ...base, state: "good" };
 }
+
+// The funds judged on pace, on Budget and on Home alike. Saving goals and personal money have their own places and never "run ahead",
+// moving more to Savings is good, and Subscriptions can also spend what it carried in for yearly renewals.
+export const pacedFunds = (rows: FundMonth[], funds: Fund[], subsCarried: number) => {
+  const own = new Set(funds.filter((f) => f.saving || f.personal).map((f) => f.id));
+  return rows.filter((f) => !own.has(f.fund_id) && f.slug !== "save")
+    .map((f) => (f.slug === "subs" ? { ...f, budget_cents: Math.max(0, f.budget_cents + subsCarried) } : f));
+};

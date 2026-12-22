@@ -2,6 +2,7 @@
 import { refreshAll, toast, toastError } from "./data";
 import { money, payee, shortDate } from "./format";
 import { supabase } from "./supabase";
+import { whatHappened } from "./week";
 
 // Taking something out never loses it: the database keeps the row (0159), and this offers Undo right away.
 // Later on it's in More > Removed items.
@@ -56,7 +57,7 @@ export function describe(r: RemovedRow): { icon: string; title: string; sub: str
     case "pf_gift_cards": return { icon: "🎁", title: `${d.store ?? ""} gift card`.trim(), sub: join(amt, d.giver ? `from ${d.giver}` : "") };
     case "pf_partners": return { icon: "👤", title: `${d.first_name ?? ""} ${d.last_name ?? ""}`.trim() || "Partner", sub: "Partner" };
     case "pf_pledges": return { icon: "🤝", title: `${amt} a month`, sub: "Monthly promise" };
-    case "pf_partner_notes": return { icon: "📝", title: d.note ?? "Note", sub: join(on(d.noted_on), "Partner note") };
+    case "pf_partner_notes": return { icon: "📝", title: d.note || whatHappened({ kind: d.kind ?? "note", who: d.who ?? null }), sub: join(on(d.noted_on), "Partner note") };
     case "pf_partner_tasks": return { icon: "✅", title: d.title ?? "Follow-up", sub: join(on(d.due_on), "Follow-up") };
     case "pf_task_rules": return { icon: "🔁", title: d.title ?? "Rule", sub: "Follow-up rule" };
     case "pf_reminders": return { icon: "⏰", title: d.title ?? "Reminder", sub: join(on(d.due_on), "Reminder") };
