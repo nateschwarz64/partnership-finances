@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toastError, useQuery } from "@/lib/data";
+import { hideRow } from "@/lib/removed";
 import { useSupport } from "@/lib/support";
 import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
 
@@ -74,8 +75,7 @@ export function Overview() {
     sources.reload(); tax.reload(); taxFund.reload();
   }
   async function removeSource(id: string) {
-    const { error } = await supabase().from("pf_income_sources").update({ archived_at: new Date().toISOString() }).eq("id", id);
-    if (error) return toastError(error);
+    if (!(await hideRow("pf_income_sources", id, "Removed that pay line"))) return;
     sources.reload(); tax.reload(); taxFund.reload();
   }
   async function saveHousehold(patch: Partial<Household>) {

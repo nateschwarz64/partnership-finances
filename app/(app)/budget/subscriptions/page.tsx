@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, toastError, useQuery } from "@/lib/data";
+import { hideRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Category, Fund } from "@/lib/types";
@@ -48,8 +49,7 @@ export default function Subscriptions() {
   }
   async function remove(d: Draft) {
     if (!d.id || !window.confirm(`Remove ${d.name}? Do this once it's cancelled.`)) return;
-    const { error } = await supabase().from("pf_bills").update({ archived_at: new Date().toISOString() }).eq("id", d.id);
-    if (error) return toastError(error);
+    if (!(await hideRow("pf_bills", d.id, `Removed ${d.name}`))) return;
     setEdit(null); reload();
   }
   async function setPaused(d: Draft, paused: boolean) {

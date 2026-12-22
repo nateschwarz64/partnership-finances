@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { subscribeToasts } from "@/lib/data";
+import { closeToast, subscribeToasts } from "@/lib/data";
 
 export function Toaster() {
-  const [list, setList] = useState<{ id: number; text: string }[]>([]);
+  const [list, setList] = useState<Parameters<Parameters<typeof subscribeToasts>[0]>[0]>([]);
   useEffect(() => subscribeToasts(setList), []);
-  return <div className="toasts">{list.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>;
+  return <div className="toasts">{list.map((t) => (
+    <div key={t.id} className="toast" role="status">{t.text}{t.action && <button onClick={() => { closeToast(t.id); t.action!.run(); }}>{t.action.label}</button>}</div>
+  ))}</div>;
 }
 
 // Spent-vs-month ring: the arc is how much of the fund is spent, the tick is how far through the month we are.

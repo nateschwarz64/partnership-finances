@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { useMixedStores, useStoreNames } from "@/lib/stores";
 import { setFlag } from "@/lib/flags";
@@ -163,8 +164,7 @@ export default function Sort() {
 
   async function dropRepeat(id: string) {
     txs.set(all.filter((r) => r.id !== id));
-    const { error } = await supabase().from("pf_transactions").delete().eq("id", id);
-    if (error) { toastError(error); txs.reload(); } else toast("Removed the repeat");
+    if (!(await removeRow("pf_transactions", id, "Removed the repeat"))) txs.reload();
   }
 
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });

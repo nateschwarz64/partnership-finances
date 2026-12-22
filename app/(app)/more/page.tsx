@@ -37,6 +37,7 @@ export default function More() {
     { href: "/more/reminders/", t: "Reminders", s: "Medicaid renewal and other dates to keep", icon: "clock", tile: "b-blush" },
     { href: "/more/accounts/", t: "Bank accounts", s: "Names, last digits and balances", icon: "bank", tile: "b-euc" },
     { href: "/more/receipts/", t: "Receipts", s: "Photos you've saved and the purchases they belong to", icon: "camera", tile: "b-butter" },
+    { href: "/more/removed/", t: "Removed items", s: "Put back anything you took out", icon: "undo", tile: "b-butter" },
     { href: "/more/copy/", t: "Save a copy", s: "Everything in the app in one file, to keep somewhere safe", icon: "shield", tile: "b-lav" },
   ];
   return (

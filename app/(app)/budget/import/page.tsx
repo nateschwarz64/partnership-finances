@@ -7,7 +7,7 @@ import { refreshAll, toast, useQuery } from "@/lib/data";
 import type { Account } from "@/lib/types";
 import { localToday, money } from "@/lib/format";
 
-type Result = { added: number; skipped: number; matched: number; held: number };
+type Result = { added: number; skipped: number; matched: number; held: number; removed: number };
 
 export default function Import() {
   const accts = useQuery<Account[]>("accounts", (sb) => sb.from("pf_accounts").select("*").is("archived_at", null).order("sort"));
@@ -29,7 +29,7 @@ export default function Import() {
 
   async function add() {
     setBusy(true);
-    const total: Result = { added: 0, skipped: 0, matched: 0, held: 0 };
+    const total: Result = { added: 0, skipped: 0, matched: 0, held: 0, removed: 0 };
     try {
       for (const f of files) {
         const account = pickAcct[f.name] ?? f.account;
@@ -75,7 +75,7 @@ export default function Import() {
         );
       })}
       {files.length > 0 && <button className="btn pri" disabled={busy || files.some((f) => !pickAcct[f.name])} onClick={add}>{busy ? "Adding…" : `Add ${files.reduce((s, f) => s + f.rows.length, 0)} lines`}</button>}
-      {done && <p className="small">{done.added} new, {done.matched} matched to alert emails, {done.skipped} already here{done.held ? `, ${done.held} held to check for repeats` : ""}.</p>}
+      {done && <p className="small">{done.added} new, {done.matched} matched to alert emails, {done.skipped} already here{done.held ? `, ${done.held} held to check for repeats` : ""}{done.removed ? `, ${done.removed} left out because you removed ${done.removed === 1 ? "it" : "them"} before` : ""}.</p>}
       {err && <p className="small" style={{ color: "var(--red)" }}>{err}</p>}
     </div>
   );

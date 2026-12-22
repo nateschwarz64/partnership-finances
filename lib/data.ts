@@ -57,14 +57,17 @@ export function useQuery<T>(key: string, q: Q) {
 }
 
 // Toasts
-type Toast = { id: number; text: string };
+type Action = { label: string; run: () => void };
+type Toast = { id: number; text: string; action?: Action };
 let toasts: Toast[] = [];
 const toastSubs = new Set<(t: Toast[]) => void>();
-export function toast(text: string) {
-  const t = { id: Date.now() + Math.random(), text };
+// With something to tap (Undo), it stays up longer.
+export function toast(text: string, action?: Action) {
+  const t: Toast = { id: Date.now() + Math.random(), text, action };
   toasts = [...toasts, t]; toastSubs.forEach((f) => f(toasts));
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); toastSubs.forEach((f) => f(toasts)); }, 3500);
+  setTimeout(() => closeToast(t.id), action ? 8000 : 3500);
 }
+export function closeToast(id: number) { toasts = toasts.filter((x) => x.id !== id); toastSubs.forEach((f) => f(toasts)); }
 export function subscribeToasts(f: (t: Toast[]) => void) { toastSubs.add(f); return () => { toastSubs.delete(f); }; }
 
 // Something didn't save: say so in plain words, and keep the technical wording in the console.

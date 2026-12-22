@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { useStoreNames } from "@/lib/stores";
 import type { Account, Category, Fund, Tx } from "@/lib/types";
@@ -28,8 +29,7 @@ export default function Repeats() {
 
   async function remove(t: Tx) {
     held.set(rows.filter((r) => r.id !== t.id));
-    const { error } = await supabase().from("pf_transactions").delete().eq("id", t.id);
-    if (error) { toastError(error); held.reload(); } else { toast("Removed the repeat"); refreshAll(); }
+    if (await removeRow("pf_transactions", t.id, "Removed the repeat")) refreshAll(); else held.reload();
   }
   async function keep(t: Tx) {
     held.set(rows.filter((r) => r.id !== t.id));

@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, toastError, useQuery } from "@/lib/data";
+import { localToday } from "@/lib/format";
+import { hideRow } from "@/lib/removed";
 import type { Account } from "@/lib/types";
 
 const KINDS = { checking: "Checking", savings: "Savings", card: "Credit card", investment: "Investment", loan: "Loan", other: "Other" };
@@ -33,9 +35,8 @@ export default function Accounts() {
   // Removing hides the account; its past purchases stay in the budget.
   async function remove(a: Account) {
     if (!confirmRemove(a)) return;
-    const { error } = await supabase().from("pf_accounts").update({ archived_at: new Date().toISOString(), name: `${a.name} (removed ${new Date().toISOString().slice(0, 10)})` }).eq("id", a.id);
-    if (error) return toastError(error);
-    toast(`Removed ${a.name}`); accts.reload();
+    // The name is marked so a new account can use it.
+    if (await hideRow("pf_accounts", a.id, `Removed ${a.name}`, { name: `${a.name} (removed ${localToday()})` }, { name: a.name })) accts.reload();
   }
 
   return (

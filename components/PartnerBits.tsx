@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, TASK_LABEL, pname, today, type Gift, type Partner, type Task, type TaskKind } from "@/lib/partners";
 
@@ -16,9 +17,7 @@ export function TaskRow({ t, partner, onChange }: { t: Task; partner?: Partner; 
     toast("Done ✓"); onChange(); refreshAll();
   }
   async function remove() {
-    const { error } = await supabase().from("pf_partner_tasks").delete().eq("id", t.id);
-    if (error) return toastError(error);
-    onChange();
+    if (await removeRow("pf_partner_tasks", t.id, "Removed the follow-up")) onChange();
   }
   return (
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>

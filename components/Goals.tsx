@@ -6,6 +6,7 @@ import { money } from "@/lib/format";
 import type { Fund, FundMonth } from "@/lib/types";
 import Link from "next/link";
 import { useQuery } from "@/lib/data";
+import { hideRow } from "@/lib/removed";
 import { emergencySaved, emergencyTarget, monthSpend } from "@/lib/emergency";
 
 export type GoalBalance = { fund_id: string; put_in_cents: number; spent_cents: number; spent_this_month_cents: number };
@@ -135,8 +136,7 @@ export function GoalSheet({ fund, month, onClose }: { fund: Partial<Fund> | null
   }
   async function remove() {
     if (!fund?.id || !window.confirm(`Remove ${fund.name}? Past purchases stay where they are.`)) return;
-    const { error } = await supabase().from("pf_funds").update({ archived_at: new Date().toISOString() }).eq("id", fund.id);
-    if (error) return toastError(error);
+    if (!(await hideRow("pf_funds", fund.id, `Removed ${fund.name}`))) return;
     refreshAll(); onClose();
   }
 

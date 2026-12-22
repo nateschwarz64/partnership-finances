@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError } from "@/lib/data";
+import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { today } from "@/lib/partners";
 import { GiverPicker } from "@/components/GiverPicker";
@@ -124,9 +125,7 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
     onChange(); refreshAll();
   }
   async function remove() {
-    if (!window.confirm(`Remove the ${c.store} gift card${c.giver ? ` from ${c.giver}` : ""}?`)) return;
-    const { error } = await supabase().from("pf_gift_cards").delete().eq("id", c.id);
-    if (error) return toastError(error);
+    if (!(await removeRow("pf_gift_cards", c.id, `Removed the ${c.store} gift card`))) return;
     onChange(); refreshAll();
   }
   return (

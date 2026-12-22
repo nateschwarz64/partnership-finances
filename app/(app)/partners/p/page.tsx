@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { hideRow, removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
@@ -26,6 +27,7 @@ function FromAddress() {
 }
 
 function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }) {
+  const router = useRouter();
   const p = useQuery<Partner[]>(`partner:${id}`, (sb) => sb.from("pf_partners").select("*").eq("id", id));
   const all = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   // In a household, the page is about everyone in it: giving, notes and follow-ups together.
@@ -71,10 +73,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     setNoteText(""); notes.reload(); p.reload();
   }
   async function removeNote(n: PNote) {
-    if (!window.confirm("Remove this note?")) return;
-    const { error } = await supabase().from("pf_partner_notes").delete().eq("id", n.id);
-    if (error) return toastError(error);
-    notes.reload();
+    if (await removeRow("pf_partner_notes", n.id, "Removed the note")) notes.reload();
   }
   async function saveEdit(form: HTMLFormElement) {
     const f = new FormData(form);
@@ -124,8 +123,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   }
   async function archive() {
     if (!window.confirm(`Hide ${pname(P)} from your partner list? Their gifts and notes stay.`)) return;
-    await patch({ archived_at: new Date().toISOString() });
-    location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
+    if (await hideRow("pf_partners", P!.id, `Hid ${pname(P)}`)) router.push("/partners/");
   }
 
   const hh = (hhs.data ?? []).find((h) => h.id === P.household_id) ?? null;

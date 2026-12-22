@@ -46,13 +46,7 @@ export function workOutSupport({ pledges, aimsIds, settings, budgetNeed, housing
 export function useSupport() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
-  const settings = useQuery<SupportSettings>("support_goal", async (sb) => {
-    const r = await sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single();
-    // 42501: the database hasn't opened the two percents to the app yet (0159 does). They're still at their starting values.
-    if (r.error?.code !== "42501") return r;
-    const g = await sb.from("pf_settings").select("support_goal_cents").eq("id", 1).single();
-    return { data: g.data && { ...g.data, support_tax_pct: 0, support_fee_pct: 10 }, error: g.error };
-  });
+  const settings = useQuery<SupportSettings>("support_goal", (sb) => sb.from("pf_settings").select("support_goal_cents,support_tax_pct,support_fee_pct").eq("id", 1).single());
   const budgets = useQuery<{ budget_cents: number }[]>(`fund_budgets:${monthKey()}`, (sb) => sb.from("pf_v_fund_months").select("budget_cents").eq("month", monthKey()));
   // Clergy housing allowance (typed in Our finances on Home).
   const housing = useQuery<{ monthly_gross_cents: number }[]>("income_sources_housing", (sb) => sb.from("pf_income_sources").select("monthly_gross_cents").eq("kind", "housing_allowance").is("archived_at", null));
