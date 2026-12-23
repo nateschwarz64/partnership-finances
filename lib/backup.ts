@@ -11,7 +11,7 @@ export const COPY_TABLES: Record<string, string[]> = {
   pf_utilities: ["id"], pf_utility_bills: ["id"], pf_utility_rates: ["id"], pf_war_contenders: ["id"], pf_wars: ["id"], pf_year_thanks: ["partner_id", "year"],
 };
 // Settings are opened to the app one column at a time (the email importer's secret never leaves the database).
-export const SETTINGS_COLUMNS = ["id", "support_goal_cents", "paycheck_early_days", "budget_start", "household_size", "household_notes", "support_tax_pct", "support_fee_pct", "tax_children", "weekly_touches", "monthly_update", "quarterly_email", "updated_at"];
+export const SETTINGS_COLUMNS = ["id", "support_goal_cents", "paycheck_early_days", "budget_start", "household_size", "household_notes", "support_tax_pct", "support_fee_pct", "tax_children", "tax_self_employment", "weekly_touches", "monthly_update", "quarterly_email", "updated_at"];
 
 export type Copy = { app: "partnership-finances"; format: 1; made_at: string; tables: Record<string, Record<string, unknown>[]> };
 const PAGE = 1000;

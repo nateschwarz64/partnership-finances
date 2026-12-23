@@ -31,10 +31,11 @@ export function workOutSupport({ pledges, aimsIds, settings, budgetNeed, housing
   const payFor = (takeHome: number) => (takeHome <= housing ? takeHome : (takeHome - (tax / 100) * housing) / (1 - tax / 100));
   // What partners need to promise to cover the budget, to the nearest $5.
   const needed = Math.max(0, Math.round((payFor(budgetNeed) - aimsMonthly) / (1 - fee / 100) / 500) * 500);
-  // Aim for what the budget needs; fall back to the saved goal when there's no budget this month.
-  const target = budgetNeed > 0 ? needed : settings.support_goal_cents;
+  // Aim for the saved goal, kept apart from the budget: the budget is what we spend, the goal is what we
+  // need partners to promise (it can cover spending the budget doesn't). No goal saved: what the budget needs.
+  const target = settings.support_goal_cents > 0 ? settings.support_goal_cents : needed;
   return {
-    tax, fee, housing, budgetNeed, pledged, aimsMonthly, target, afterTax,
+    tax, fee, housing, budgetNeed, pledged, aimsMonthly, target, afterTax, needed,
     monthlyIds: new Set(fromPartners.map((p) => p.partner_id)),
     toRaise: Math.max(0, target - pledged),
     // The paycheck if every promise comes in.

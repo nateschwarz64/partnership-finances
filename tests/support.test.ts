@@ -15,9 +15,10 @@ test("AIMS is found by name and is never a partner", () => {
   expect(s.aimsMonthly).toBe(500_00);
   expect(s.monthlyIds.has("aims")).toBe(false);
 });
-test("the goal covers the budget once AIMS's money and its fee are counted", () => {
-  const s = workOutSupport(base);
+test("with no saved goal, the goal covers the budget once AIMS's money and its fee are counted", () => {
+  const s = workOutSupport({ ...base, settings: { ...base.settings, support_goal_cents: 0 } });
   expect(s.target).toBe(2000_00); // (2300 - 500) / 0.9
+  expect(s.needed).toBe(2000_00);
   expect(s.toRaise).toBe(1850_00);
   expect(s.promisedPay).toBe(635_00); // 150 less 10%, plus 500
 });
@@ -26,14 +27,18 @@ test("promises that ended or haven't started don't count", () => {
   expect(s.pledged).toBe(20_00);
 });
 test("taxes come out of everything except the housing allowance", () => {
-  const s = workOutSupport({ ...base, settings: { ...base.settings, support_tax_pct: 20 }, housing: 1000_00 });
+  const s = workOutSupport({ ...base, settings: { ...base.settings, support_tax_pct: 20, support_goal_cents: 0 }, housing: 1000_00 });
   expect(s.afterTax(2000_00)).toBe(1800_00);
   expect(s.afterTax(800_00)).toBe(800_00);
   // Bringing in exactly the goal pays for the budget, to the nearest $5 of promises.
   const pay = s.afterTax(s.target * 0.9 + s.aimsMonthly);
   expect(Math.abs(pay - base.budgetNeed)).toBeLessThanOrEqual(5_00);
 });
-test("with no budget this month, the saved goal is used", () => {
+test("a saved goal is used, kept apart from the budget", () => {
+  const s = workOutSupport(base);
+  expect(s.target).toBe(3000_00);
+  expect(s.needed).toBe(2000_00);
+  expect(s.toRaise).toBe(2850_00); // moves as promises come and go
   expect(workOutSupport({ ...base, budgetNeed: 0 }).target).toBe(3000_00);
 });
 test("once it's covered there's nothing left to raise", () => {
