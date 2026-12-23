@@ -10,7 +10,7 @@ import { addMonths, money, monthKey, monthLabel } from "@/lib/format";
 type Source = { id: string; name: string; kind: "salary" | "housing_allowance" | "other"; monthly_gross_cents: number; person: string | null; notes: string | null; sort: number };
 type Tx = { amount_cents: number; month: string; fund: { slug: string; name: string; kind: string; sort: number } | null; category: { name: string } | null };
 type Acct = { id: string; name: string; kind: string; balance_cents: number | null; balance_on: string | null };
-type Household = { household_size: number | null; household_notes: string | null; tax_children: number };
+type Household = { household_size: number | null; household_notes: string | null; tax_children: number; tax_self_employment: boolean };
 const KIND_LABEL = { salary: "Salary", housing_allowance: "Housing allowance", other: "Other" };
 // Funds whose categories matter in a benefits interview (shelter, utilities, insurance, medical, childcare).
 const DETAIL_FUNDS = ["house", "health", "insur"];
@@ -21,7 +21,7 @@ export function Overview() {
   const from = addMonths(thisMonth, -3), to = addMonths(thisMonth, -1);
   const [editing, setEditing] = useState(false);
   const sources = useQuery<Source[]>("income_sources", (sb) => sb.from("pf_income_sources").select("*").is("archived_at", null).order("sort").order("created_at"));
-  const hh = useQuery<Household>("household", (sb) => sb.from("pf_settings").select("household_size,household_notes,tax_children").eq("id", 1).single());
+  const hh = useQuery<Household>("household", (sb) => sb.from("pf_settings").select("household_size,household_notes,tax_children,tax_self_employment").eq("id", 1).single());
   const accts = useQuery<Acct[]>("accounts_bal", (sb) => sb.from("pf_accounts").select("id,name,kind,balance_cents,balance_on").is("archived_at", null).order("sort"));
   const txs = useQuery<Tx[]>(`overview_tx:${from}`, (sb) => sb.from("pf_transactions")
     .select("amount_cents,month,fund:pf_funds!pf_transactions_fund_id_fkey(slug,name,kind,sort),category:pf_categories!pf_transactions_category_id_fkey(name)")
@@ -126,7 +126,7 @@ export function Overview() {
         </table>
       </section>
 
-      {tax.data && src.length > 0 && <TaxCard t={tax.data} editing={editing} onKids={(n) => saveHousehold({ tax_children: n })} />}
+      {tax.data && src.length > 0 && <TaxCard t={tax.data} editing={editing} onKids={(n) => saveHousehold({ tax_children: n })} onSelfEmployment={(on) => saveHousehold({ tax_self_employment: on })} />}
 
       <section className="card ov">
         <h2>Monthly spending (3-month average)</h2>
@@ -179,7 +179,7 @@ export function Overview() {
 }
 
 // Income tax we pay ourselves (nothing is taken out of the paycheck): worked out from the pay above, not the housing allowance.
-function TaxCard({ t, editing, onKids }: { t: TaxEstimate; editing: boolean; onKids: (n: number) => void }) {
+function TaxCard({ t, editing, onKids, onSelfEmployment }: { t: TaxEstimate; editing: boolean; onKids: (n: number) => void; onSelfEmployment: (on: boolean) => void }) {
   return (
     <section className="card ov">
       <h2>Taxes to set aside ({t.year} estimate)</h2>
@@ -196,6 +196,11 @@ function TaxCard({ t, editing, onKids }: { t: TaxEstimate; editing: boolean; onK
               : ` (${t.children} ${t.children === 1 ? "child" : "children"} under 17)`}
           </td><td className="num r">−{money(t.child_credit_cents, true)}</td></tr>
           <tr><td>Colorado tax</td><td className="num r">{money(t.state_cents, true)}</td></tr>
+          <tr><td>
+            {editing
+              ? <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={t.self_employment} onChange={(e) => onSelfEmployment(e.target.checked)} /> Self-employment tax (on all pay, housing allowance too)</label>
+              : t.self_employment ? "Self-employment tax (on all pay, housing allowance too)" : "Self-employment tax: not counted"}
+          </td><td className="num r">{t.self_employment ? money(t.self_employment_cents, true) : ""}</td></tr>
         </tbody>
         <tfoot>
           <tr className="tot"><td>Taxes for the year</td><td className="num r">{money(t.total_cents, true)}</td></tr>
@@ -203,7 +208,7 @@ function TaxCard({ t, editing, onKids }: { t: TaxEstimate; editing: boolean; onK
           <tr><td className="muted">Each payment (Apr 15, Jun 15, Sep 15, Jan 15)</td><td className="num r muted">{money(t.federal_quarter_cents)} federal + {money(t.state_quarter_cents)} Colorado</td></tr>
         </tfoot>
       </table>
-      <p className="small muted">The 🧾 Taxes fund in Budget sets this aside for you and follows your pay. It&apos;s an estimate, so have a tax pro check it once a year.</p>
+      <p className="small muted">The 🧾 Taxes fund in Budget sets this aside for you and follows your pay. It&apos;s an estimate, so have a tax pro check it once a year{t.self_employment ? ", including whether you owe self-employment tax" : ""}.</p>
     </section>
   );
 }

@@ -51,7 +51,7 @@ function Partners() {
   const pl = pledges.data ?? [], G = gifts.data ?? [];
   const notAims = (id: string | null) => !id || !aimsIds.has(id);
   const goalCents = goal.data?.support_goal_cents ?? 0;
-  const { tax, fee, housing, budgetNeed, pledged, aimsMonthly, target, toRaise, promisedPay } = support ?? { tax: 0, fee: 0, housing: 0, budgetNeed: 0, pledged: 0, aimsMonthly: 0, target: 0, toRaise: 0, promisedPay: 0 };
+  const { tax, fee, housing, budgetNeed, pledged, aimsMonthly, target, needed, toRaise, promisedPay } = support ?? { tax: 0, fee: 0, housing: 0, budgetNeed: 0, pledged: 0, aimsMonthly: 0, target: 0, needed: 0, toRaise: 0, promisedPay: 0 };
   // Until everything has loaded, show "…" instead of a number that isn't true yet.
   const amt = (cents: number) => (support ? money(cents, true) : "…");
   const pct = target ? Math.round((pledged / target) * 100) : 0;
@@ -107,7 +107,7 @@ function Partners() {
     return [...out.values()].sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)));
   })();
   async function setGoal() {
-    const v = window.prompt("Monthly support goal ($)", String(goalCents / 100));
+    const v = window.prompt("Monthly goal for partner promises ($)", String(goalCents / 100));
     if (v === null) return;
     const c = Math.round(parseFloat(v.replace(/[$,]/g, "")) * 100);
     if (!c) return;
@@ -206,17 +206,17 @@ function Partners() {
             <span style={{ fontSize: 24 }}>🎯</span>
             <div className="grow"><div className="sub">To raise</div>
               <div style={{ fontSize: 22, fontWeight: 800 }}>{!support ? "…" : toRaise ? `${money(toRaise, true)} more a month` : target ? "Covered 🎉" : "No goal set yet"}</div>
-              <div className="sub">{support ? <>Partners promise {money(pledged, true)} of the {money(target, true)} a month {budgetNeed ? "your budget needs" : "you're aiming for"} · {monthlyIds.size} monthly partners</> : "Adding it up…"}</div></div>
+              <div className="sub">{support ? <>Partners promise {money(pledged, true)} of the {money(target, true)} a month you're aiming for · {monthlyIds.size} monthly partners</> : "Adding it up…"}</div></div>
           </div>
           <div style={{ height: 10, background: "var(--gry-s)", borderRadius: 6, overflow: "hidden" }}><div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "var(--grn)", borderRadius: 6 }} /></div>
           {showGoal ? (
             <div className="small muted" style={{ display: "grid", gap: 6 }}>
-              <div>How {money(target, true)} is worked out: budget {money(budgetNeed, true)}{tax ? `, plus ${tax}% taxes${housing ? ` on everything above the ${money(housing, true)} a month housing allowance` : ""}` : ""}{aimsMonthly ? `, minus ${money(aimsMonthly, true)} AIMS gives you` : ""}{fee ? `, plus the ${fee}% AIMS fee on donations` : ""}.{budgetNeed ? "" : " (No budget set this month, so your saved goal is used.)"}</div>
+              <div>Your goal is {money(target, true)} a month in partner promises. Your budget alone ({money(budgetNeed, true)} this month) would need {money(needed, true)}: the budget{tax ? `, plus ${tax}% taxes${housing ? ` on everything above the ${money(housing, true)} a month housing allowance` : ""}` : ""}{aimsMonthly ? `, minus ${money(aimsMonthly, true)} AIMS gives you` : ""}{fee ? `, plus the ${fee}% AIMS fee on donations` : ""}.</div>
               <div className="btn-row" style={{ flexWrap: "wrap" }}>
                 <button className="btn ghost sm" onClick={() => setPct("support_tax_pct", "Taxes taken out after your pay, on everything except the housing allowance (%)", tax)}>Taxes: {tax}%</button>
                 <button className="btn ghost sm" onClick={() => setPct("support_fee_pct", "AIMS fee on donations (%)", fee)}>AIMS fee: {fee}%</button>
                 <Link href="/more/finances/" className="btn ghost sm">Housing allowance: {money(housing, true)}/mo</Link>
-                {!budgetNeed && <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>}
+                <button className="btn ghost sm" onClick={setGoal}>Change the goal</button>
               </div>
             </div>
           ) : <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setShowGoal(true)}>How is this worked out?</button>}
