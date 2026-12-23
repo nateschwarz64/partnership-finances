@@ -3,7 +3,7 @@
 
 // Every table, and the columns that put its rows in a fixed order (so reading in pages never skips one).
 export const COPY_TABLES: Record<string, string[]> = {
-  pf_accounts: ["id"], pf_bills: ["id"], pf_budget_months: ["month", "fund_id"], pf_budget_moves: ["id"], pf_categories: ["id"],
+  pf_accounts: ["id"], pf_bills: ["id"], pf_budget_months: ["month", "fund_id"], pf_budget_moves: ["id"], pf_categories: ["id"], pf_church_reports: ["id"],
   pf_fund_gifts: ["id"], pf_funds: ["id"], pf_gift_cards: ["id"], pf_gifts: ["id"], pf_households: ["id"], pf_income_sources: ["id"],
   pf_mixed_stores: ["payee_key"], pf_partner_notes: ["id"], pf_partner_tasks: ["id"], pf_partners: ["id"], pf_pledges: ["id"],
   pf_receipts: ["id"], pf_removed: ["batch", "seq"], pf_reminders: ["id"], pf_rules: ["payee_key", "money_in"], pf_savings_moved: ["month", "fund_id"], pf_settings: ["id"], pf_store_names: ["payee_key"],

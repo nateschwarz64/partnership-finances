@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@/lib/data";
+import { churchReports, type ChurchReport } from "@/lib/church";
 import { money } from "@/lib/format";
 import { pname, type Partner } from "@/lib/partners";
 import { missedMonthly } from "@/lib/statements";
@@ -15,12 +16,13 @@ export default function Missing() {
   const [year, setYear] = useState(thisYear);
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const pledges = useQuery<{ partner_id: string; amount_cents: number; start_date: string | null; end_date: string | null }[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
-  const gifts = useQuery<{ partner_id: string | null; gift_date: string; amount_cents: number }[]>(`gifts_year:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,gift_date,amount_cents").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
+  const gifts = useQuery<{ partner_id: string | null; gift_date: string; amount_cents: number; church_report_id: string | null; pays_report_id: string | null }[]>(`gifts_year:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,gift_date,amount_cents,church_report_id,pays_report_id").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
   const stmts = useQuery<{ pay_date: string; from_aims_cents: number }[]>(`stmt_aims:${year}`, (sb) => sb.from("pf_support_statements").select("pay_date,from_aims_cents").gte("pay_date", `${year}-01-01`).lte("pay_date", `${year + 1}-01-20`));
+  const church = useQuery<ChurchReport[]>("church_reports", churchReports);
   const P = partners.data ?? [];
   const byId = new Map(P.map((p) => [p.id, p]));
   const aims = P.find(isAims);
-  const { through, rows } = missedMonthly((pledges.data ?? []).filter((p) => byId.has(p.partner_id)), stmts.data ? gifts.data ?? [] : [], stmts.data ?? [], aims?.id ?? null, year);
+  const { through, rows } = missedMonthly((pledges.data ?? []).filter((p) => byId.has(p.partner_id)), stmts.data && church.data ? gifts.data ?? [] : [], stmts.data ?? [], aims?.id ?? null, year, (church.data ?? []).map((r) => r.month.slice(0, 7)));
   const short = rows.reduce((s, r) => s + r.months.length * r.pledge_cents, 0);
 
   return (
@@ -45,9 +47,9 @@ export default function Missing() {
             </Link>
           );
         })}
-        {through && gifts.data && pledges.data && partners.data && stmts.data && !rows.length && <div className="li">Every monthly partner gave every month 🎉</div>}
+        {through && gifts.data && pledges.data && partners.data && stmts.data && church.data && !rows.length && <div className="li">Every monthly partner gave every month 🎉</div>}
       </div>
-      <p className="muted small">A gift counts for the month it arrived. If someone gave two months at once, or a statement is missing, a month can show here by mistake. Bring in any missing statements first.</p>
+      <p className="muted small">A gift counts for the month it arrived. If someone gave two months at once, or a statement is missing, a month can show here by mistake. Bring in any missing statements first. For people who give through Springs Church, only months whose PDF is in count.</p>
     </>
   );
 }

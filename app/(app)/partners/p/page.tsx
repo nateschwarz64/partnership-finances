@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { NOTE_ICON, TOUCH, iAm, logTouch, markThanked, touchOf, whatHappened, whoAmI, type Person } from "@/lib/week";
+import { churchReports, giftWhen, type ChurchReport } from "@/lib/church";
 import { hideRow, removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
@@ -42,6 +43,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const gifts = useQuery<Gift[]>(`gifts:${ik}`, (sb) => sb.from("pf_gifts").select("*").in("partner_id", ids).order("gift_date", { ascending: false }));
   const notes = useQuery<PNote[]>(`notes:${ik}`, (sb) => sb.from("pf_partner_notes").select("*").in("partner_id", ids).order("noted_on", { ascending: false }).order("created_at", { ascending: false }));
   const tasks = useQuery<Task[]>(`tasks:${ik}`, (sb) => sb.from("pf_partner_tasks").select("*").in("partner_id", ids).is("done_at", null).order("due_on", { nullsFirst: false }));
+  const church = useQuery<ChurchReport[]>("church_reports", churchReports);
   const baby = useQuery<FundGift[]>(`fundgifts:${ik}`, (sb) => sb.from("pf_fund_gifts").select("id,partner_id,giver,amount_cents,gift_date,note,thanked_at").in("partner_id", ids).order("gift_date", { ascending: false }));
   const cards = useQuery<GiftCard[]>(`giftcards:${ik}`, (sb) => sb.from("pf_gift_cards").select("*").in("partner_id", ids).order("given_on", { ascending: false }));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));
@@ -173,7 +175,10 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const byPid = new Map((all.data ?? []).map((x) => [x.id, x]));
   const who = (pid: string | null | undefined) => (many && pid ? ` · ${byPid.get(pid)?.first_name || pname(byPid.get(pid))}` : "");
   const prayers = (notes.data ?? []).filter((n) => n.kind === "prayer");
-  const G = gifts.data ?? [];
+  // When this is the church itself: its payments to AIMS pass on gifts that are already on other people's pages.
+  const passedOn = (gifts.data ?? []).filter((g) => g.pays_report_id);
+  const G = (gifts.data ?? []).filter((g) => !g.pays_report_id);
+  const churchMonths = new Set((church.data ?? []).map((r) => r.month.slice(0, 7)));
   const yr = today().slice(0, 4);
   const thisYear = G.filter((g) => g.gift_date.startsWith(yr)).reduce((s, g) => s + g.amount_cents, 0);
   const lifetime = G.reduce((s, g) => s + g.amount_cents, 0);
@@ -243,7 +248,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
       <button className="card" style={{ padding: 12, display: "flex", gap: 10, alignItems: "center", textAlign: "left", width: "100%" }} onClick={() => setTab("admin")}>
         <div className="grow">
           <div className="t">💵 {monthly ? `${money(monthly, true)} a month` : G.length ? "Gives now and then" : "No gifts yet"}{thisYear ? ` · ${money(thisYear, true)} this year` : ""}</div>
-          <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} on ${shortDate(G[0].gift_date)}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}</div>
+          <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} ${giftWhen(G[0], "on ")}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}</div>
         </div><span className="muted">›</span>
       </button>
       {!editing && (P.family || (P.aliases ?? []).length > 0 || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
@@ -347,12 +352,12 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
           </form>
         )}
         {byMonth.slice(0, showAll ? undefined : 12).map((m) => {
-          const st = m.promised ? (m.got >= m.promised * 0.98 ? { t: "✓ All of it", c: "var(--grn)", bg: "var(--grn-s)" } : m.got ? { t: `Part: ${money(m.got, true)} of ${money(m.promised, true)}`, c: "var(--amb)", bg: "var(--amb-s)" } : { t: "Nothing came in", c: "var(--muted)", bg: "var(--gry-s)" })
+          const st = m.promised ? (m.got >= m.promised * 0.98 ? { t: "✓ All of it", c: "var(--grn)", bg: "var(--grn-s)" } : m.got ? { t: `Part: ${money(m.got, true)} of ${money(m.promised, true)}`, c: "var(--amb)", bg: "var(--amb-s)" } : { t: G[0]?.church_report_id && !churchMonths.has(m.key) ? "Waiting for the PDF" : "Nothing came in", c: "var(--muted)", bg: "var(--gry-s)" })
             : { t: "Extra gift", c: "var(--blu)", bg: "var(--blu-s)" };
           const open = openMonth === m.key;
           return (
             <div key={m.key} style={{ borderLeft: `4px solid ${st.c}` }}>
-              <button className="li linklike" style={{ width: "100%", display: "flex", gap: 10, alignItems: "center", textAlign: "left" }} onClick={() => setOpenMonth(open ? null : m.key)}>
+              <button className="li linklike" style={{ width: "100%", padding: "10px 16px", gap: 10 }} onClick={() => setOpenMonth(open ? null : m.key)}>
                 <div className="grow"><div className="t">{m.label} · {money(m.got)}</div>
                   <div className="sub">{m.promised ? `${money(m.promised, true)} promised · ` : ""}{m.gifts.length} gift{m.gifts.length === 1 ? "" : "s"}{m.gifts.some((g) => !g.thanked_at) ? " · not all thanked" : ""}</div></div>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 10, color: st.c, background: st.bg, whiteSpace: "nowrap" }}>{st.t}</span>
@@ -361,15 +366,16 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
               {open && m.gifts.map((g) => (
                 <div key={g.id} className="li" style={{ display: "flex", gap: 10, alignItems: "center", paddingLeft: 28 }}>
                   <div className="grow"><div className="t">{money(g.amount_cents)}</div>
-                    <div className="sub">{shortDate(g.gift_date)}{who(g.partner_id)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
+                    <div className="sub">{giftWhen(g)}{g.source === "AIMS" ? " · through AIMS" : ""}{who(g.partner_id)}{g.notes ? ` · ${g.notes}` : ""}</div></div>
                   <button className={`btn sm ${g.thanked_at ? "ghost" : ""}`} onClick={() => thankGift(g)}>{g.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>
                 </div>
               ))}
             </div>
           );
         })}
-        {byMonth.length > 12 && <button className="li linklike" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `Show ${byMonth.length - 12} earlier months`}</button>}
-        {gifts.data && !G.length && !giftForm && <div className="li muted small">Nothing received yet.</div>}
+        {byMonth.length > 12 && <button className="li linklike" style={{ width: "100%", padding: "12px 16px" }} onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `Show ${byMonth.length - 12} earlier months`}</button>}
+        {passedOn.length > 0 && <Link href="/partners/springs/" className="li small" style={{ display: "block" }}>{passedOn.length} {passedOn.length === 1 ? "payment" : "payments"} to AIMS passed on gifts that are on other people&apos;s pages, so {passedOn.length === 1 ? "it isn't" : "they aren't"} counted here ›</Link>}
+        {gifts.data && !G.length && !passedOn.length && !giftForm && <div className="li muted small">Nothing received yet.</div>}
       </div>
       {(baby.data ?? []).length > 0 && (
         <div className="card row-list">

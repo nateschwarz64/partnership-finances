@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
-import { money, shortDate } from "@/lib/format";
-import { pname, type Partner } from "@/lib/partners";
-import { PartnerSearch } from "@/components/PartnerSearch";
+import { money } from "@/lib/format";
+import { nameFinder, type Partner } from "@/lib/partners";
+import { WhoIsWho, nameKey, peopleIn } from "@/components/WhoIsWho";
 import { isoDate, num, parseCsv } from "@/lib/bank";
 
 type Cell = string | number | boolean | Date | null;
@@ -29,15 +29,7 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
   for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!str(get(r, C.listing)) || !(Number(get(r, C.amount)) > 0)) break; body.push(r); }
   const funds = new Map<string, number>(); for (const r of body) funds.set(str(get(r, C.fund)), (funds.get(str(get(r, C.fund))) ?? 0) + 1);
   const mainFund = [...funds.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  const byName = new Map<string, string>();
-  for (const p of partners) for (const n of [...(p.aliases ?? []), pname(p)]) byName.set(n.trim().toLowerCase(), p.id);
-  // Josh for Joshua, Dan for Daniel: same last name and one first name starts the other, when only one partner fits.
-  const guess = (first: string, last: string) => {
-    const f = first.toLowerCase(), l = last.toLowerCase();
-    if (!f || !l) return null;
-    const hits = partners.filter((p) => p.last_name.toLowerCase() === l && p.first_name && (p.first_name.toLowerCase().startsWith(f) || f.startsWith(p.first_name.toLowerCase())));
-    return hits.length === 1 ? hits[0].id : null;
-  };
+  const find = nameFinder(partners);
   const donors = body.map((r) => {
     const first = str(get(r, C.first)), last = str(get(r, C.last)), date = iso(get(r, C.received)) || iso(get(r, C.created));
     const amount_cents = cents(get(r, C.amount)), fund = str(get(r, C.fund));
@@ -47,7 +39,7 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
       email: str(get(r, C.email)), phone: str(get(r, C.phone)),
       address: [str(get(r, C.a1)), str(get(r, C.a2)), csz].filter(Boolean).join("\n"),
       memo: [fund && fund !== mainFund ? `Through ${fund}` : "", str(get(r, C.memo))].filter(Boolean).join(" · "),
-      pick: byName.get(`${first} ${last}`.trim().toLowerCase()) ?? guess(first, last) ?? "new",
+      pick: find(first, last) ?? "new",
     };
   });
   // Totals: each label sits just right of its number.
@@ -71,14 +63,12 @@ function parse(rows: Cell[][], fileName: string, partners: Partner[]): { st: Sta
 // Bring in AIMS payroll files (twice a month; pick one or a whole year): gifts go to each partner,
 // the totals are kept, and the AIMS account balance follows the newest statement.
 type Loaded = { file: string; st: Statement; donors: Donor[] };
-const nameKey = (d: { first: string; last: string }) => `${d.first} ${d.last}`.trim().toLowerCase();
 
 export default function ImportAims() {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const [files, setFiles] = useState<Loaded[]>([]);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [picking, setPicking] = useState<string | null>(null);
   const P = partners.data ?? [];
 
   async function read(list: FileList) {
@@ -100,19 +90,12 @@ export default function ImportAims() {
     setPicks(next);
   }
   // Everyone across all the files, once each.
-  const names = useMemo(() => {
-    const m = new Map<string, { key: string; label: string; count: number; total: number; last: string; first: string }>();
-    for (const f of files) for (const d of f.donors) {
-      const k = nameKey(d); const x = m.get(k) ?? { key: k, label: `${d.first} ${d.last}`.trim(), count: 0, total: 0, last: d.last, first: d.first };
-      x.count++; x.total += d.amount_cents; m.set(k, x);
-    }
-    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [files]);
+  const names = useMemo(() => peopleIn(files.flatMap((f) => f.donors)), [files]);
   const dupDates = new Set(files.map((f) => f.st.pay_date).filter((d, i, a) => a.indexOf(d) !== i));
 
   async function save() {
     if (dupDates.size) return toast("Two statements have the same payday. Fix the dates first.");
-    const tally = { added: 0, skipped: 0, created: 0, matched: 0 };
+    const tally = { added: 0, skipped: 0, created: 0, matched: 0, church: 0 };
     const made = new Map<string, string>(); // new partners made in an earlier file
     for (const f of files) {
       setBusy(`Saving ${f.st.pay_date}…`);
@@ -122,16 +105,15 @@ export default function ImportAims() {
       });
       const { data, error } = await supabase().rpc("pf_import_aims", { statement: f.st, gifts });
       if (error) { setBusy(null); return toastError(error, `${f.file}: `); }
-      const r = data as { added: number; skipped: number; created: number; matched: number; new_partners: Record<string, string> };
-      tally.added += r.added; tally.skipped += r.skipped; tally.created += r.created; tally.matched += r.matched ?? 0;
+      const r = data as { added: number; skipped: number; created: number; matched: number; church: number; new_partners: Record<string, string> };
+      tally.added += r.added; tally.skipped += r.skipped; tally.created += r.created; tally.matched += r.matched ?? 0; tally.church += r.church ?? 0;
       for (const [k, v] of Object.entries(r.new_partners ?? {})) made.set(k, v);
     }
     setBusy(null);
-    toast(`${files.length} statement${files.length > 1 ? "s" : ""}: ${tally.added} gifts added${tally.matched ? `, ${tally.matched} matched to gifts already here` : ""}${tally.skipped ? `, ${tally.skipped} already in` : ""}${tally.created ? `, ${tally.created} new partners` : ""}`);
+    toast(`${files.length} statement${files.length > 1 ? "s" : ""}: ${tally.added} gifts added${tally.matched ? `, ${tally.matched} matched to gifts already here` : ""}${tally.skipped ? `, ${tally.skipped} already in` : ""}${tally.created ? `, ${tally.created} new partners` : ""}${tally.church ? ". Found the Springs Church payment, so it isn't counted twice" : ""}`);
     refreshAll();
     location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/partners/`;
   }
-  const current = names.find((n) => n.key === picking);
 
   return (
     <>
@@ -142,13 +124,13 @@ export default function ImportAims() {
       </div></div>
       <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
         <b>{files.length ? "Add more files" : "Choose files (.csv or .xlsx)"}</b>
-        <input type="file" multiple accept=".csv,.xlsx,text/csv" onChange={(e) => { if (e.target.files?.length) read(e.target.files); e.target.value = ""; }} />
+        <input type="file" multiple disabled={!partners.data} accept=".csv,.xlsx,text/csv" onChange={(e) => { if (e.target.files?.length) read(e.target.files); e.target.value = ""; }} />
       </label>
 
       {files.length > 0 && (
         <>
           <div className="card row-list">
-            <div className="li"><b>{files.length} statement{files.length > 1 ? "s" : ""}</b><div className="sub">Payday comes from the file name. Fix any that look wrong.</div></div>
+            <div className="li" style={{ display: "block" }}><b>{files.length} statement{files.length > 1 ? "s" : ""}</b><div className="sub">Payday comes from the file name. Fix any that look wrong.</div></div>
             {files.map((f, i) => (
               <div key={f.file + i} className="li" style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input className="input" type="date" value={f.st.pay_date} style={{ maxWidth: 160, borderColor: dupDates.has(f.st.pay_date) ? "var(--amb)" : undefined }}
@@ -161,33 +143,7 @@ export default function ImportAims() {
               </div>
             ))}
           </div>
-          <div className="card row-list">
-            <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. You only do this once per name, for every statement.</div>
-              <div className="small" style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
-                <span style={{ color: "var(--grn)" }}>✓ {names.filter((n) => { const v = picks[n.key]; return v && v !== "new" && v !== "none"; }).length} matched</span>
-                <span style={{ color: "var(--amb)" }}>➕ {names.filter((n) => !picks[n.key] || picks[n.key] === "new").length} new</span>
-                <span className="muted">– {names.filter((n) => picks[n.key] === "none").length} not linked</span>
-              </div></div>
-            {names.map((n) => {
-              const v = picks[n.key];
-              const matched = v && v !== "new" && v !== "none" ? P.find((p) => p.id === v) : undefined;
-              return (
-                <div key={n.key} className="li" style={{ display: "grid", gap: 6, borderLeft: `4px solid ${matched ? "var(--grn)" : v === "none" ? "var(--muted)" : "var(--amb)"}`, background: matched ? "var(--grn-s)" : v === "none" ? "var(--gry-s)" : "var(--amb-s)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <div className="t">{n.label}</div><span className="muted small">{n.count} gift{n.count > 1 ? "s" : ""} · {money(n.total)}</span>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <span className="small" style={{ color: matched ? "var(--grn)" : v === "none" ? "var(--muted)" : "var(--amb)", fontWeight: 600 }}>{matched ? <>✓ Goes to {pname(matched)}</> : v === "none" ? "– Not linked to anyone" : "➕ No match: will be a new partner"}</span>
-                    <button className="btn sm" onClick={() => setPicking(n.key)}>{matched ? "Match to someone else" : "Match to a contact"}</button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {current && (
-            <PartnerSearch partners={P} start={current.last || current.first} title={`Who is ${current.label}?`}
-              onPick={(v) => { if (v) setPicks({ ...picks, [current.key]: v }); setPicking(null); }} />
-          )}
+          <WhoIsWho names={names} picks={picks} setPicks={setPicks} partners={P} sub="Check who each one is. You only do this once per name, for every statement." />
           <div className="btn-row"><button className="btn pri" disabled={!!busy} onClick={save}>{busy ?? `Save ${files.length} statement${files.length > 1 ? "s" : ""}`}</button>
             <button className="btn ghost" onClick={() => { setFiles([]); setPicks({}); }}>Start over</button></div>
         </>

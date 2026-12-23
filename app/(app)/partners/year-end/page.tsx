@@ -16,7 +16,7 @@ export default function YearEnd() {
   const [year, setYear] = useState(thisYear);
   const [show, setShow] = useState<"todo" | "all">("todo");
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
-  const gifts = useQuery<G[]>(`ye_gifts:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents,kind").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
+  const gifts = useQuery<G[]>(`ye_gifts:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents,kind").is("pays_report_id", null).gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
   const baby = useQuery<FG[]>(`ye_fundgifts:${year}`, (sb) => sb.from("pf_fund_gifts").select("partner_id,amount_cents").gte("gift_date", `${year}-01-01`).lte("gift_date", `${year}-12-31`));
   const cards = useQuery<FG[]>(`ye_giftcards:${year}`, (sb) => sb.from("pf_gift_cards").select("partner_id,amount_cents").gte("given_on", `${year}-01-01`).lte("given_on", `${year}-12-31`));
   const hhs = useQuery<Household[]>("households_full", (sb) => sb.from("pf_households").select("*").order("name"));

@@ -110,7 +110,7 @@ function TaskSheet({ t, partner, members, pledges, onClose }: { t: Task; partner
   const ids = members.map((m) => m.id);
   const promised = monthlyCents(pledges, ids);
   const reach = !!partner && ["text", "call", "email", "meet"].includes(t.kind);
-  const lastGift = useQuery<{ gift_date: string }[]>(`last_gift:${[...ids].sort().join(",")}`, (sb) => sb.from("pf_gifts").select("gift_date").in("partner_id", ids).order("gift_date", { ascending: false }).limit(1));
+  const lastGift = useQuery<{ gift_date: string }[]>(`last_gift:${[...ids].sort().join(",")}`, (sb) => sb.from("pf_gifts").select("gift_date").in("partner_id", ids).is("pays_report_id", null).order("gift_date", { ascending: false }).limit(1));
   async function hand(p: string | null) {
     setWhose(p);
     const { error } = await supabase().from("pf_partner_tasks").update({ assignee: p }).eq("id", t.id);
@@ -224,7 +224,7 @@ function UpdateHelp({ t, onDone }: { t: Task; onDone: () => void }) {
 const addDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 export function Stopped({ pledges, members, onDone, onCancel }: { pledges: Pledge[]; members: Partner[]; onDone: () => void; onCancel: () => void }) {
   const ids = members.map((m) => m.id).sort();
-  const gifts = useQuery<{ gift_date: string }[]>(`last_gift:${ids.join(",")}`, (sb) => sb.from("pf_gifts").select("gift_date").in("partner_id", ids).order("gift_date", { ascending: false }).limit(1));
+  const gifts = useQuery<{ gift_date: string }[]>(`last_gift:${ids.join(",")}`, (sb) => sb.from("pf_gifts").select("gift_date").in("partner_id", ids).is("pays_report_id", null).order("gift_date", { ascending: false }).limit(1));
   const [last, setLast] = useState("");
   const [thank, setThank] = useState(true);
   const [gift, setGift] = useState(false);

@@ -37,7 +37,7 @@ export function Overview() {
     return { months: months.length, list, total: list.reduce((s, [, v]) => s + v, 0) };
   }, [ubills.data]);
   const { tax, taxFund } = useTaxes();
-  const gifts = useQuery<{ partner_id: string | null; amount_cents: number }[]>(`gifts3p:${from}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents").gte("gift_date", from).lt("gift_date", thisMonth));
+  const gifts = useQuery<{ partner_id: string | null; amount_cents: number }[]>(`gifts3p:${from}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents").is("pays_report_id", null).gte("gift_date", from).lt("gift_date", thisMonth));
 
   const costs = useMemo(() => {
     const funds = new Map<string, { name: string; sort: number; slug: string; total: number; cats: Map<string, number> }>();
@@ -205,7 +205,7 @@ function TaxCard({ t, editing, onKids, onSelfEmployment }: { t: TaxEstimate; edi
         <tfoot>
           <tr className="tot"><td>Taxes for the year</td><td className="num r">{money(t.total_cents, true)}</td></tr>
           <tr className="tot"><td>Set aside each month</td><td className="num r">{money(t.monthly_cents)}</td></tr>
-          <tr><td className="muted">Each payment (Apr 15, Jun 15, Sep 15, Jan 15)</td><td className="num r muted">{money(t.federal_quarter_cents)} federal + {money(t.state_quarter_cents)} Colorado</td></tr>
+          <tr><td className="muted">Each payment (Apr 15, Jun 15, Sep 15, Jan 15)</td><td className="num r muted" style={{ whiteSpace: "normal" }}>{money(t.federal_quarter_cents)} federal + {money(t.state_quarter_cents)} Colorado</td></tr>
         </tfoot>
       </table>
       <p className="small muted">The 🧾 Taxes fund in Budget sets this aside for you and follows your pay. It&apos;s an estimate, so have a tax pro check it once a year{t.self_employment ? ", including whether you owe self-employment tax" : ""}.</p>

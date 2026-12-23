@@ -1,6 +1,6 @@
 "use client";
 import { refreshAll, toast, toastError } from "./data";
-import { money, payee, shortDate } from "./format";
+import { money, monthLabel, payee, shortDate } from "./format";
 import { supabase } from "./supabase";
 import { whatHappened } from "./week";
 
@@ -30,7 +30,7 @@ export async function bringBack(table: string, id: string, show = {}): Promise<b
   return true;
 }
 
-async function undo(table: string, id: string) {
+export async function undo(table: string, id: string) {
   const { data, error } = await supabase().from("pf_removed").select("batch").eq("table_name", table).eq("data->>id", id).is("put_back_at", null).order("removed_at", { ascending: false }).limit(1);
   if (error) return toastError(error);
   if (!data?.length) return toast("That was already put back");
@@ -53,6 +53,7 @@ export function describe(r: RemovedRow): { icon: string; title: string; sub: str
   switch (r.table_name) {
     case "pf_transactions": return { icon: "🧾", title: payee(d.description ?? "", d.memo), sub: join(amt, on(d.tx_date), "Purchase") };
     case "pf_gifts": return { icon: "💵", title: d.donor_name || "Gift", sub: join(amt, on(d.gift_date), "Partner gift") };
+    case "pf_church_reports": return { icon: "⛪", title: "Springs Church PDF", sub: d.month ? monthLabel(d.month) : "" };
     case "pf_fund_gifts": return { icon: "🍼", title: d.giver || "Gift", sub: join(amt, on(d.gift_date), "Baby gift") };
     case "pf_gift_cards": return { icon: "🎁", title: `${d.store ?? ""} gift card`.trim(), sub: join(amt, d.giver ? `from ${d.giver}` : "") };
     case "pf_partners": return { icon: "👤", title: `${d.first_name ?? ""} ${d.last_name ?? ""}`.trim() || "Partner", sub: "Partner" };

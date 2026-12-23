@@ -4,6 +4,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast, toastError } from "@/lib/data";
 import { removeRow } from "@/lib/removed";
+import { giftWhen } from "@/lib/church";
 import { money, shortDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, TASK_LABEL, pname, today, type Gift, type Partner, type Task, type TaskKind } from "@/lib/partners";
 import { NICK, finishTask, logTouch, markThanked, touchOf, whoAmI } from "@/lib/week";
@@ -75,7 +76,7 @@ export function ThankRow({ g, partner, onChange }: { g: Gift; partner?: Partner;
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="t">{partner ? <Link href={`/partners/p/?id=${partner.id}`}>{pname(partner)}</Link> : g.donor_name ?? "Someone"}</div>
-        <div className="sub">{money(g.amount_cents)} · {shortDate(g.gift_date)}{g.kind === "monthly" ? " · monthly" : ""}</div>
+        <div className="sub">{money(g.amount_cents)} · {giftWhen(g)}{g.kind === "monthly" ? " · monthly" : ""}</div>
       </div>
       {partner?.phone && <a className="btn ghost sm" href={`sms:${partner.phone.replace(/[^\d+]/g, "")}`}>💬</a>}
       <button className="btn sm" onClick={thanked}>Thanked</button>
