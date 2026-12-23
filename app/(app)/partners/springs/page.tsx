@@ -32,17 +32,22 @@ export default function Springs() {
   const twice = new Set(inMonths.filter((m, i) => inMonths.indexOf(m) !== i));
   const already = new Set((reports.data ?? []).map((r) => r.month));
 
-  // The same person giving the same amount through AIMS that month could be one gift on both lists.
+  // What else these people gave around then: a gift that was typed in, or one through AIMS, could be the same money.
   const [from, to] = [inMonths[0], inMonths[inMonths.length - 1]];
-  const aims = useQuery<{ partner_id: string; amount_cents: number; gift_date: string }[]>(`aims_gifts:${from}:${to}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents,gift_date")
-    .not("statement_id", "is", null).not("partner_id", "is", null).gte("gift_date", from ?? "2100-01-01").lt("gift_date", to ? addMonths(to, 1) : "2100-01-01"));
+  const others = useQuery<{ partner_id: string; amount_cents: number; gift_date: string; statement_id: string | null }[]>(`gifts_near:${from}:${to}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents,gift_date,statement_id")
+    .is("church_report_id", null).is("pays_report_id", null).not("partner_id", "is", null).gte("gift_date", from ?? "2100-01-01").lte("gift_date", to ? `${addMonths(to, 1).slice(0, 7)}-16` : "2100-01-01"));
   const notes = new Map<string, string>();
   for (const f of files) for (const p of f.people) {
     const k = nameKey(p), id = picks[k];
     if (p.amount_cents < 0) notes.set(k, "This one is money going back, not a gift.");
     if (p.short) notes.set(k, "The PDF cuts this name short. Match it to a contact if you know who it is.");
-    const g = isPartner(id) && f.month && aims.data?.find((g) => g.partner_id === id && g.amount_cents === p.amount_cents && g.gift_date.slice(0, 7) === f.month!.slice(0, 7));
-    if (g) notes.set(k, `Also gave ${money(g.amount_cents)} through AIMS in ${monthLabel(f.month!)}. If that's the same gift, leave this one out.`);
+    if (!f.month || !isPartner(id)) continue;
+    const month = monthLabel(f.month), theirs = (others.data ?? []).filter((g) => g.partner_id === id), then = theirs.filter((g) => g.gift_date.slice(0, 7) === f.month!.slice(0, 7));
+    const typed = then.filter((g) => !g.statement_id), typedSum = typed.reduce((t, g) => t + g.amount_cents, 0);
+    // pf_import_church ties a typed-in gift of the same amount to this one: any day that month, or up to the 16th of the next.
+    if (theirs.some((g) => !g.statement_id && g.amount_cents === p.amount_cents && g.gift_date >= f.month! && g.gift_date <= `${addMonths(f.month!, 1).slice(0, 7)}-16`)) notes.set(k, "Already typed in, so it won't be added twice.");
+    else if (then.some((g) => g.statement_id && g.amount_cents === p.amount_cents)) notes.set(k, `Also gave ${money(p.amount_cents)} through AIMS in ${month}. If that's the same gift, leave this one out.`);
+    else if (typed.length) notes.set(k, `Already has ${money(typedSum)} typed in for ${month}. If that's the same money, leave this one out.`);
   }
 
   async function read(list: FileList) {
