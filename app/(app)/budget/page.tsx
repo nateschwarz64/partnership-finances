@@ -9,7 +9,7 @@ import type { Fund, FundMonth } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError } from "@/lib/data";
 import { coverFrom, round5Down, round5Up, type Slack } from "@/lib/moves";
-import { fundPace, type Pace } from "@/lib/pace";
+import { fundPace, pacedFunds, type Pace } from "@/lib/pace";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardHint, GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { EmergencyCard, GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
@@ -49,14 +49,10 @@ export default function Budget() {
   });
 
   // Saving goals, personal money and subscriptions get their own sections: no pace warnings, and their leftovers never pool.
-  const goalIds = useMemo(() => new Set((fundList.data ?? []).filter((f) => f.saving || f.personal).map((f) => f.id)), [fundList.data]);
   const goals = (fundList.data ?? []).filter((f) => f.saving);
   const personal = (fundList.data ?? []).filter((f) => f.personal);
-  // Subscriptions keeps what it doesn't spend (yearly renewals are saved for monthly), so its budget includes what carried in.
   const subsCarried = subsBal.data?.[0]?.carried_cents ?? 0;
-  // Savings / Investments gets its own box in the Savings section: moving more there is good, never "running ahead".
-  const rows = useMemo(() => (all.data ?? []).filter((f) => f.month === month && !goalIds.has(f.fund_id) && f.slug !== "save")
-    .map((f) => (f.slug === "subs" ? { ...f, budget_cents: Math.max(0, f.budget_cents + subsCarried) } : f)), [all.data, month, goalIds, subsCarried]);
+  const rows = useMemo(() => pacedFunds((all.data ?? []).filter((f) => f.month === month), fundList.data ?? [], subsCarried), [all.data, fundList.data, month, subsCarried]);
   const history = useMemo(() => {
     const m = new Map<string, FundMonth[]>();
     for (const f of all.data ?? []) if (f.month < month) m.set(f.fund_id, [...(m.get(f.fund_id) ?? []), f]);

@@ -4,16 +4,17 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
+import { NOTE_ICON, TOUCH, iAm, logTouch, markThanked, touchOf, whatHappened, whoAmI, type Person } from "@/lib/week";
 import { hideRow, removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
-import { NOTE_KINDS, activePledge, pname, telHref, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
+import { NOTE_KINDS, activePledge, pname, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 import { PartnerSearch } from "@/components/PartnerSearch";
+import { Reach, Stopped, WhoSeg } from "@/components/Week";
 import { GiftCardForm, GiftCardRow, type GiftCard } from "@/components/GiftCards";
 
 type FundGift = { id: string; partner_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
 const NONE = "00000000-0000-0000-0000-000000000000";
-const NOTE_ICON: Record<string, string> = { note: "📝", text: "💬", call: "📞", meeting: "☕", email: "✉️", prayer: "🙏" };
 
 // One partner: get in touch, see their giving, keep notes and follow-ups.
 // The id comes from the address (?id=); the page restarts when it changes (tapping someone else in the household).
@@ -48,6 +49,9 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const [addingTask, setAddingTask] = useState(false);
   const [noteKind, setNoteKind] = useState("note");
   const [noteText, setNoteText] = useState("");
+  const [noteOn, setNoteOn] = useState(today());
+  const [noteWho, setNoteWho] = useState<string | null>(whoAmI);
+  const [ending, setEnding] = useState<Pledge | null>(null);
   const [giftForm, setGiftForm] = useState(false);
   const [cardForm, setCardForm] = useState(false);
   const [pledgeForm, setPledgeForm] = useState(false);
@@ -64,13 +68,26 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     if (error) return toastError(error);
     p.reload(); refreshAll();
   }
-  async function touched() { await patch({ last_contact_on: today() }); }
+  // A text, call, visit or email can be saved with no words at all; a note or a prayer needs some.
+  const isTouch = noteKind in TOUCH;
   async function addNote() {
-    if (!noteText.trim()) return;
-    const { error } = await supabase().from("pf_partner_notes").insert({ partner_id: P!.id, kind: noteKind, note: noteText.trim() });
+    if (isTouch) {
+      if (!noteWho) return toast("Tap who it was first");
+      iAm(noteWho as Person);
+      if (!(await logTouch({ partner: P!.id, kind: touchOf(noteKind), who: noteWho, note: noteText, on: noteOn, said: "Saved" }))) return;
+    } else {
+      const { error } = await supabase().from("pf_partner_notes").insert({ partner_id: P!.id, kind: noteKind, note: noteText.trim(), noted_on: noteOn, who: whoAmI() });
+      if (error) return toastError(error);
+    }
+    setNoteText(""); setNoteOn(today()); notes.reload(); p.reload();
+  }
+  // The whole household is on the weekly list or off it, so this sets everyone in it.
+  async function setWeekly(weekly: Partner["weekly"]) {
+    const { error } = await supabase().from("pf_partners").update({ weekly }).in("id", ids);
     if (error) return toastError(error);
-    if (noteKind !== "note" && noteKind !== "prayer") { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", P!.id); if (error) toastError(error); }
-    setNoteText(""); notes.reload(); p.reload();
+    const { error: e2 } = await supabase().rpc("pf_plan_week");
+    if (e2) toastError(e2);
+    p.reload(); refreshAll();
   }
   async function removeNote(n: PNote) {
     if (await removeRow("pf_partner_notes", n.id, "Removed the note")) notes.reload();
@@ -94,16 +111,16 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     setGiftForm(false); gifts.reload(); refreshAll(); toast("Gift saved");
   }
   async function thankGift(g: Gift) {
-    const { error } = await supabase().from("pf_gifts").update({ thanked_at: g.thanked_at ? null : new Date().toISOString() }).eq("id", g.id);
+    if (!g.thanked_at) return void markThanked("pf_gifts", g.id, g.partner_id ?? P!.id);
+    const { error } = await supabase().from("pf_gifts").update({ thanked_at: null }).eq("id", g.id);
     if (error) return toastError(error);
-    if (!g.thanked_at) await touched();
-    gifts.reload(); refreshAll();
+    refreshAll();
   }
   async function thankBaby(g: FundGift) {
-    const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at: g.thanked_at ? null : new Date().toISOString() }).eq("id", g.id);
+    if (!g.thanked_at) return void markThanked("pf_fund_gifts", g.id, g.partner_id ?? P!.id);
+    const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at: null }).eq("id", g.id);
     if (error) return toastError(error);
-    if (!g.thanked_at) await touched();
-    baby.reload(); refreshAll();
+    refreshAll();
   }
   async function addPledge(form: HTMLFormElement) {
     const f = new FormData(form);
@@ -113,13 +130,6 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     if (error) return toastError(error);
     if (!P!.gives_monthly) { const { error } = await supabase().from("pf_partners").update({ gives_monthly: true }).eq("id", P!.id); if (error) toastError(error); }
     setPledgeForm(false); pledges.reload(); p.reload(); refreshAll(); toast("Monthly gift saved");
-  }
-  async function endPledge(x: Pledge) {
-    const v = window.prompt("Last month they'll give (date)", today());
-    if (!v) return;
-    const { error } = await supabase().from("pf_pledges").update({ end_date: v }).eq("id", x.id);
-    if (error) return toastError(error);
-    pledges.reload(); refreshAll();
   }
   async function archive() {
     if (!window.confirm(`Hide ${pname(P)} from your partner list? Their gifts and notes stay.`)) return;
@@ -179,6 +189,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
       return { key: k, label: new Date(`${k}-01T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" }), gifts, got: gifts.reduce((t, g) => t + g.amount_cents, 0), promised };
     });
   })();
+  const weekly = ids.map((x) => (x === P.id ? P : byPid.get(x))?.weekly).find((w) => w === "out") ?? P.weekly;
   const toggles: [keyof Partner, string][] = [["prays", "🙏 Prays for us"], ["in_signal", "Signal update list"], ["in_email_list", "Email update list"]];
 
   return (
@@ -191,12 +202,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
         <p className="muted">{monthly ? `${money(monthly, true)} a month` : G.length ? "Gives now and then" : "No gifts yet"}{P.last_contact_on ? ` · in touch ${shortDate(P.last_contact_on)}` : ""}{P.preferred_contact ? ` · prefers ${P.preferred_contact.toLowerCase()}` : ""}</p>
       </div><div className="btn-row"><button className="btn ghost sm" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit"}</button></div></div>
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}>
-        {P.phone && <a className="btn pri" href={`sms:${telHref(P.phone)}`} onClick={() => touched()}>💬 Text</a>}
-        {P.phone && <a className="btn" href={`tel:${telHref(P.phone)}`} onClick={() => touched()}>📞 Call</a>}
-        {P.email && <a className="btn" href={`mailto:${P.email}`} onClick={() => touched()}>✉️ Email</a>}
-        {!P.phone && !P.email && <span className="muted small">No phone or email yet. Tap Edit to add one.</span>}
-      </div>
+      <Reach partner={P} members={ids.map((x) => byPid.get(x)).filter((x): x is Partner => !!x)} />
 
       {editing && (
         <form className="card" style={{ padding: 14, display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); saveEdit(e.currentTarget); }}>
@@ -262,15 +268,19 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
         {tasks.data && !tasks.data.length && !addingTask && <div className="li muted small">Nothing to follow up on.</div>}
       </div>
       <div className="card row-list">
-        <div className="li"><b>Notes</b></div>
+        <div className="li"><div><b>History and notes</b><div className="sub">Every text, call and visit, and what to remember</div></div></div>
         <div className="li" style={{ display: "grid", gap: 8 }}>
           <div className="btn-row" style={{ flexWrap: "wrap" }}>{NOTE_KINDS.map((k) => <button key={k} className={`btn sm ${noteKind === k ? "pri" : ""}`} onClick={() => setNoteKind(k)}>{NOTE_ICON[k] ?? ""} {k[0].toUpperCase() + k.slice(1)}</button>)}</div>
-          <textarea className="input" rows={2} placeholder={noteKind === "prayer" ? "What can we pray for?" : "What happened, what to remember"} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
-          <div className="btn-row"><button className="btn pri sm" disabled={!noteText.trim()} onClick={addNote}>Save note</button></div>
+          <textarea className="input" rows={2} placeholder={noteKind === "prayer" ? "What can we pray for?" : isTouch ? "Anything to remember? (optional)" : "What happened, what to remember"} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+          <div className="btn-row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+            {isTouch && <WhoSeg value={noteWho} onPick={setNoteWho} />}
+            <input className="input" type="date" aria-label="When" style={{ width: "auto" }} max={today()} value={noteOn} onChange={(e) => setNoteOn(e.target.value || today())} />
+            <button className="btn pri sm" disabled={!isTouch && !noteText.trim()} onClick={addNote}>Save</button>
+          </div>
         </div>
         {(notes.data ?? []).map((n) => (
           <div key={n.id} className="li" style={{ display: "flex", gap: 10 }}>
-            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}{who(n.partner_id)}</div>{n.note}</div>
+            <div className="grow" style={{ whiteSpace: "pre-line" }}><div className="sub">{NOTE_ICON[n.kind] ?? "📝"} {shortDate(n.noted_on)} {n.noted_on.slice(0, 4)}{n.kind in TOUCH || n.kind === "contact" || n.kind === "thank" ? ` · ${whatHappened(n)}` : ""}{who(n.partner_id)}</div>{n.note}</div>
             <button className="linklike muted" aria-label="Remove note" onClick={() => removeNote(n)}>✕</button>
           </div>
         ))}
@@ -300,10 +310,11 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
               <div className="grow"><div className="t">{money(x.amount_cents, true)} a month promised<span className="muted small">{who(x.partner_id)}</span>{" "}
                 <span style={{ fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: st.c, background: st.bg }}>{st.t}</span></div>
                 <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ${on ? "ends" : "ended"} ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
-              {on && !x.end_date && <button className="btn ghost sm" onClick={() => endPledge(x)}>They stopped…</button>}
+              {on && !x.end_date && <button className="btn ghost sm" onClick={() => setEnding(ending?.id === x.id ? null : x)}>They stopped…</button>}
             </div>
           );
         })}
+        {ending && <div className="li" style={{ display: "block" }}><Stopped pledges={[ending]} members={ids.map((x) => byPid.get(x)).filter((x): x is Partner => !!x)} onCancel={() => setEnding(null)} onDone={() => { setEnding(null); reloadAll(); }} /></div>}
         {pledges.data && !pledges.data.length && !pledgeForm && <div className="li muted small">No monthly promise. They give when they can.</div>}
       </div>
 
@@ -372,6 +383,10 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
 
       <div className="btn-row" style={{ flexWrap: "wrap" }}>
         {toggles.map(([k, l]) => <button key={k} className={`btn sm ${P[k] ? "pri" : ""}`} onClick={() => patch({ [k]: !P[k] } as Partial<Partner>)}>{P[k] ? "✓ " : ""}{l}</button>)}
+      </div>
+      <div className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <div><b>Weekly list</b><div className="small muted">{{ auto: "Automatic: they come round if they give.", in: "Always: they come round even if they don't give.", out: "Never: they won't be on the weekly list." }[weekly ?? "auto"]}</div></div>
+        <div className="seg" style={{ justifySelf: "start" }}>{([[null, "Automatic"], ["in", "Always"], ["out", "Never"]] as const).map(([v, l]) => <button key={l} className={weekly === v ? "on" : ""} aria-pressed={weekly === v} onClick={() => setWeekly(v)}>{l}</button>)}</div>
       </div>
       {(hh?.address || P.address) && !editing && <div className="card" style={{ padding: 12, whiteSpace: "pre-line" }}><span className="muted small">Mailing address{hh?.address ? " (household)" : ""}</span><br />{hh?.address || P.address}</div>}
       <div className="card row-list">

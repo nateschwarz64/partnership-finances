@@ -2,22 +2,25 @@
 import Link from "next/link";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { refreshAll, toast, toastError } from "@/lib/data";
+import { toast, toastError } from "@/lib/data";
 import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, TASK_LABEL, pname, today, type Gift, type Partner, type Task, type TaskKind } from "@/lib/partners";
+import { NICK, finishTask, logTouch, markThanked, touchOf, whoAmI } from "@/lib/week";
 
 // One follow-up: tick it off, see who it's for and when.
 export function TaskRow({ t, partner, onChange }: { t: Task; partner?: Partner; onChange: () => void }) {
   const late = t.due_on && t.due_on < today();
   async function done() {
-    const { error } = await supabase().from("pf_partner_tasks").update({ done_at: new Date().toISOString() }).eq("id", t.id);
-    if (error) return toastError(error);
-    if (partner && ["text", "call", "meet", "email", "thank"].includes(t.kind)) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id); if (error) toastError(error); }
-    toast("Done ✓"); onChange(); refreshAll();
+    // Reaching out goes in their history too.
+    const ok = partner && ["text", "call", "meet", "email", "thank"].includes(t.kind)
+      ? await logTouch({ partner: partner.id, kind: t.kind === "thank" ? "thank" : touchOf(t.kind), who: whoAmI() ?? t.assignee, task: t.id, said: "Done, and saved to their history" })
+      : await finishTask(t, "Done");
+    if (ok) onChange();
   }
   async function remove() {
-    if (await removeRow("pf_partner_tasks", t.id, "Removed the follow-up")) onChange();
+    // Ones from the weekly list are skipped, so they don't come straight back.
+    if (t.plan ? await finishTask(t, "Okay, not this week", true) : await removeRow("pf_partner_tasks", t.id, "Removed the follow-up")) onChange();
   }
   return (
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
@@ -28,7 +31,7 @@ export function TaskRow({ t, partner, onChange }: { t: Task; partner?: Partner; 
           {partner && <Link href={`/partners/p/?id=${partner.id}`}>{pname(partner)}</Link>}
           {partner && (t.due_on || t.assignee) ? " · " : ""}
           {t.due_on && <span style={{ color: late ? "var(--amb)" : undefined }}>{late ? "was due " : "by "}{shortDate(t.due_on)}</span>}
-          {t.assignee ? `${t.due_on ? " · " : ""}${t.assignee}` : ""}
+          {t.assignee ? `${t.due_on ? " · " : ""}${NICK[t.assignee] ?? t.assignee}` : ""}
         </div>
       </div>
       <button className="btn ghost sm" aria-label="Remove" onClick={remove}>✕</button>
@@ -57,7 +60,7 @@ export function AddTask({ partnerId, onDone, defaultKind = "text" }: { partnerId
       <div className="form-2">
         <label className="field"><span>By (optional)</span><input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         <label className="field"><span>Who</span>
-          <select className="input" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Either of us</option>{PEOPLE.map((p) => <option key={p}>{p}</option>)}</select>
+          <select className="input" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Either of us</option>{PEOPLE.map((p) => <option key={p} value={p}>{NICK[p]}</option>)}</select>
         </label>
       </div>
       <button className="btn pri" style={{ justifySelf: "start" }} onClick={save}>Add</button>
@@ -67,12 +70,7 @@ export function AddTask({ partnerId, onDone, defaultKind = "text" }: { partnerId
 
 // A gift that hasn't been thanked yet.
 export function ThankRow({ g, partner, onChange }: { g: Gift; partner?: Partner; onChange: () => void }) {
-  async function thanked() {
-    const { error } = await supabase().from("pf_gifts").update({ thanked_at: new Date().toISOString() }).eq("id", g.id);
-    if (error) return toastError(error);
-    if (partner) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", partner.id); if (error) toastError(error); }
-    toast("Thanked 🙏"); onChange(); refreshAll();
-  }
+  const thanked = async () => { if (await markThanked("pf_gifts", g.id, partner?.id)) onChange(); };
   return (
     <div className="li" style={{ display: "flex", gap: 10, alignItems: "center" }}>
       <div className="grow" style={{ minWidth: 0 }}>

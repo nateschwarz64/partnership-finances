@@ -33,6 +33,7 @@ export default function More() {
   }
 
   const links = [
+    { href: "/more/finances/", t: "Our finances", s: "The report to talk through with someone or save as a PDF", icon: "file", tile: "b-euc" },
     { href: "/review/", t: "Year in review", s: "Each fund month by month, and support against the goal", icon: "chart", tile: "b-lav" },
     { href: "/more/reminders/", t: "Reminders", s: "Medicaid renewal and other dates to keep", icon: "clock", tile: "b-blush" },
     { href: "/more/accounts/", t: "Bank accounts", s: "Names, last digits and balances", icon: "bank", tile: "b-euc" },

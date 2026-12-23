@@ -4,12 +4,13 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { removeRow } from "@/lib/removed";
+import { markThanked } from "@/lib/week";
 import { money, shortDate } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { GiverPicker } from "@/components/GiverPicker";
 
 type Bal = { fund_id: string; in_cents: number; out_cents: number; balance_cents: number };
-type Gift = { id: string; fund_id: string; tx_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
+type Gift = { id: string; partner_id: string | null; fund_id: string; tx_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
 
 // Money held for someone (gifts for the baby's savings) that sits in our checking until it's moved to her.
 export default function Held() {
@@ -35,10 +36,9 @@ export default function Held() {
     setAdding(null); setGiver(""); setPartnerId(null); setAmt(""); setNote(""); gifts.reload(); refreshAll();
   }
   async function thank(g: Gift) {
-    const thanked_at = g.thanked_at ? null : new Date().toLocaleDateString("en-CA");
-    gifts.set((gifts.data ?? []).map((x) => (x.id === g.id ? { ...x, thanked_at } : x)));
-    const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at }).eq("id", g.id);
-    if (error) { toastError(error); gifts.reload(); } else refreshAll();
+    if (!g.thanked_at) return void markThanked("pf_fund_gifts", g.id, g.partner_id);
+    const { error } = await supabase().from("pf_fund_gifts").update({ thanked_at: null }).eq("id", g.id);
+    if (error) toastError(error); else refreshAll();
   }
   async function remove(g: Gift) {
     if (await removeRow("pf_fund_gifts", g.id, `Removed the gift from ${g.giver}`)) refreshAll();

@@ -6,6 +6,7 @@ import { refreshAll, toast, toastError } from "@/lib/data";
 import { removeRow } from "@/lib/removed";
 import { money, shortDate } from "@/lib/format";
 import { today } from "@/lib/partners";
+import { markThanked } from "@/lib/week";
 import { GiverPicker } from "@/components/GiverPicker";
 
 // A gift card a partner gave us. Thank-yous and "did we use it?" only: it isn't support or budget money.
@@ -118,10 +119,9 @@ export function GiftCardForm({ partner, onDone }: { partner?: { id: string; name
 
 // One gift card: who, where, how much, and the two things to do with it (thank them, use it).
 export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; showGiver?: boolean; onChange: () => void }) {
-  async function set(row: Partial<GiftCard>, touch = false) {
+  async function set(row: Partial<GiftCard>) {
     const { error } = await supabase().from("pf_gift_cards").update(row).eq("id", c.id);
     if (error) return toastError(error);
-    if (touch && c.partner_id) { const { error } = await supabase().from("pf_partners").update({ last_contact_on: today() }).eq("id", c.partner_id); if (error) toastError(error); }
     onChange(); refreshAll();
   }
   async function remove() {
@@ -135,7 +135,7 @@ export function GiftCardRow({ c, showGiver = true, onChange }: { c: GiftCard; sh
         <div className="t">{partly(c) ? `${money(leftOn(c))} left of ${money(c.amount_cents)}` : money(c.amount_cents)} · {c.store}<Last4 c={c} onChange={onChange} />{showGiver && c.giver ? <> from {c.partner_id ? <Link href={`/partners/p/?id=${c.partner_id}`}>{c.giver}</Link> : c.giver}</> : ""}</div>
         <div className="sub">{shortDate(c.given_on)} {c.given_on.slice(0, 4)}{c.occasion ? ` · ${c.occasion}` : ""}{c.note ? ` · ${c.note}` : ""}{c.used_up_on ? ` · used ${shortDate(c.used_up_on)}` : ""}</div>
         <div className="btn-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
-          {c.giver && <button className={`btn sm ${c.thanked_at ? "ghost" : ""}`} onClick={() => set({ thanked_at: c.thanked_at ? null : today() }, !c.thanked_at)}>{c.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>}
+          {c.giver && <button className={`btn sm ${c.thanked_at ? "ghost" : ""}`} onClick={async () => { if (c.thanked_at) return set({ thanked_at: null }); if (await markThanked("pf_gift_cards", c.id, c.partner_id)) onChange(); }}>{c.thanked_at ? "✓ Thanked" : "Mark thanked"}</button>}
           {!c.used_up_on && <button className="btn sm" onClick={() => spendSome(c, onChange)}>Spent some</button>}
           <button className={`btn sm ${c.used_up_on ? "ghost" : ""}`} onClick={() => set(c.used_up_on ? { used_up_on: null, left_cents: c.left_cents === 0 ? null : c.left_cents } : { used_up_on: today() })}>{c.used_up_on ? "✓ Used up" : "Used it up"}</button>
           <span className="grow" />
