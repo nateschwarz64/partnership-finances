@@ -78,11 +78,16 @@ describe("fund totals", () => {
 });
 
 test("taxes: worked out by hand for one made-up year", async () => {
-  await db.query("update public.pf_settings set tax_children = 1 where id = 1");
+  await db.query("update public.pf_settings set tax_children = 1, tax_self_employment = false where id = 1");
   await db.query("insert into public.pf_income_sources (name, kind, monthly_gross_cents) values ('Pay', 'salary', 500000), ('Housing', 'housing_allowance', 100000)");
   const t = (await one<{ t: Record<string, number> }>(db, "select public.pf_tax_estimate(2026) t")).t;
   // 60,000 pay - 32,200 deduction = 27,800. 10% of 24,800 + 12% of 3,000 = 2,840, less one 2,200 credit = 640. Colorado 4.4% = 1,223.20.
   expect(t).toMatchObject({ pay_cents: 6000000, housing_cents: 1200000, taxable_cents: 2780000, federal_before_credit_cents: 284000, federal_cents: 64000, state_cents: 122320, total_cents: 186320 });
+  // Self-employment tax: 15.3% of 92.35% of all 72,000 (housing too) = 10,173.28. Half of it comes off: taxed on 22,713.36.
+  // 10% = 2,271.34, less the 2,200 credit = 71.34, plus the 10,173.28 = 10,244.62 federal. Colorado 4.4% = 999.39.
+  await db.query("update public.pf_settings set tax_self_employment = true where id = 1");
+  const se = (await one<{ t: Record<string, number> }>(db, "select public.pf_tax_estimate(2026) t")).t;
+  expect(se).toMatchObject({ self_employment_cents: 1017328, taxable_cents: 2271336, federal_cents: 1024462, state_cents: 99939 });
 });
 
 test("an AIMS statement brought in twice adds its gifts once, and AIMS's own money isn't a partner's", async () => {
