@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError } from "@/lib/data";
 import { coverFrom, round5Down, round5Up, type Slack } from "@/lib/moves";
 import { fundPace, pacedFunds, type Pace } from "@/lib/pace";
+import { workOutIdeal } from "@/lib/ideal";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardHint, GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { EmergencyCard, GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
@@ -43,6 +44,10 @@ export default function Budget() {
   const goalBal = useQuery<GoalBalance[]>(`goals:${month}`, (sb) => sb.rpc("pf_goal_balances", { p_month: month }));
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
   const subsBal = useQuery<SubsBalance[]>(`subs:${month}`, (sb) => sb.rpc("pf_subscriptions_balance", { p_month: month }));
+  // How close the working budget is to our ideal (the Ideal budget page has the details).
+  const idealBase = workOutIdeal(fundList.data ?? [], null);
+  const idealTaxes = useQuery<number>(`ideal_taxes:${idealBase.idealBeforeTaxes}`, (sb) => sb.rpc("pf_ideal_taxes", { p_spending: idealBase.idealBeforeTaxes }));
+  const ideal = workOutIdeal(fundList.data ?? [], idealTaxes.data);
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
@@ -197,7 +202,15 @@ export default function Budget() {
         return null;
       })()}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      {fundList.data && idealTaxes.data !== null && ideal.anySet && (
+        <Link href="/budget/ideal/" className="card" style={{ padding: 14, display: "grid", gap: 6, color: "inherit", textDecoration: "none" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ flex: 1 }}>🌱 {ideal.gap ? `Working budget is ${ideal.pct}% of our ideal` : "We're on our ideal budget"}</b><span className="muted">›</span></div>
+          <div className="bar"><i style={{ width: `${ideal.pct}%`, background: "var(--grn)" }} /></div>
+          <div className="small muted num">{money(ideal.working, true)} a month now · ideal {money(ideal.ideal, true)}</div>
+        </Link>
+      )}
+
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/ideal/">🌱 Ideal budget</Link><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
     </>
   );
 }
