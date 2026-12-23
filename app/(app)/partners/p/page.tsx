@@ -11,6 +11,8 @@ import { NOTE_KINDS, activePledge, pname, today, type Gift, type Household, type
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 import { PartnerSearch } from "@/components/PartnerSearch";
 import { Reach, Stopped, WhoSeg } from "@/components/Week";
+import { ChangeEffect, PledgeAdjust } from "@/components/PartnerChanges";
+import { isAims } from "@/lib/support";
 import { GiftCardForm, GiftCardRow, type GiftCard } from "@/components/GiftCards";
 
 type FundGift = { id: string; partner_id: string | null; giver: string; amount_cents: number; gift_date: string; note: string | null; thanked_at: string | null };
@@ -52,6 +54,8 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
   const [noteOn, setNoteOn] = useState(today());
   const [noteWho, setNoteWho] = useState<string | null>(whoAmI);
   const [ending, setEnding] = useState<Pledge | null>(null);
+  const [adjust, setAdjust] = useState<{ pledge: Pledge; mode: "change" | "pause" } | null>(null);
+  const [newAmount, setNewAmount] = useState("");
   const [giftForm, setGiftForm] = useState(false);
   const [cardForm, setCardForm] = useState(false);
   const [pledgeForm, setPledgeForm] = useState(false);
@@ -129,7 +133,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
     const { error } = await supabase().from("pf_pledges").insert({ partner_id: P!.id, amount_cents: cents, start_date: String(f.get("start") || today()) });
     if (error) return toastError(error);
     if (!P!.gives_monthly) { const { error } = await supabase().from("pf_partners").update({ gives_monthly: true }).eq("id", P!.id); if (error) toastError(error); }
-    setPledgeForm(false); pledges.reload(); p.reload(); refreshAll(); toast("Monthly gift saved");
+    setPledgeForm(false); setNewAmount(""); pledges.reload(); p.reload(); refreshAll(); toast("Monthly gift saved");
   }
   async function archive() {
     if (!window.confirm(`Hide ${pname(P)} from your partner list? Their gifts and notes stay.`)) return;
@@ -296,9 +300,10 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
         {pledgeForm && (
           <form className="li" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); addPledge(e.currentTarget); }}>
             <div className="form-2">
-              <label className="field"><span>Amount a month</span><input className="input" name="amount" inputMode="decimal" placeholder="$" autoFocus /></label>
+              <label className="field"><span>Amount a month</span><input className="input" name="amount" inputMode="decimal" placeholder="$" autoFocus value={newAmount} onChange={(e) => setNewAmount(e.target.value)} /></label>
               <label className="field"><span>Starting</span><input className="input" type="date" name="start" defaultValue={today()} /></label>
             </div>
+            {!isAims(P) && <ChangeEffect on={today()} delta={Math.round(parseFloat(newAmount.replace(/[$,]/g, "")) * 100) || 0} />}
             <div className="btn-row"><button className="btn pri sm">Save monthly gift</button></div>
           </form>
         )}
@@ -310,10 +315,17 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
               <div className="grow"><div className="t">{money(x.amount_cents, true)} a month promised<span className="muted small">{who(x.partner_id)}</span>{" "}
                 <span style={{ fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10, color: st.c, background: st.bg }}>{st.t}</span></div>
                 <div className="sub">{x.start_date ? `since ${shortDate(x.start_date)} ${x.start_date.slice(0, 4)}` : "monthly"}{x.end_date ? ` · ${on ? "ends" : "ended"} ${shortDate(x.end_date)} ${x.end_date.slice(0, 4)}` : ""}</div></div>
-              {on && !x.end_date && <button className="btn ghost sm" onClick={() => setEnding(ending?.id === x.id ? null : x)}>They stopped…</button>}
+              {(on || future) && !x.end_date && (
+                <div style={{ display: "grid", gap: 4, justifyItems: "end" }}>
+                  <button className="btn ghost sm" onClick={() => { setAdjust(adjust?.pledge.id === x.id && adjust.mode === "change" ? null : { pledge: x, mode: "change" }); setEnding(null); }}>New amount…</button>
+                  {on && <button className="btn ghost sm" onClick={() => { setAdjust(adjust?.pledge.id === x.id && adjust.mode === "pause" ? null : { pledge: x, mode: "pause" }); setEnding(null); }}>Taking a break…</button>}
+                  {on && <button className="btn ghost sm" onClick={() => { setEnding(ending?.id === x.id ? null : x); setAdjust(null); }}>They stopped…</button>}
+                </div>
+              )}
             </div>
           );
         })}
+        {adjust && <div className="li" style={{ display: "block" }}><PledgeAdjust key={`${adjust.pledge.id}${adjust.mode}`} pledge={adjust.pledge} mode={adjust.mode} isAims={isAims(byPid.get(adjust.pledge.partner_id) ?? P)} onCancel={() => setAdjust(null)} onDone={() => { setAdjust(null); reloadAll(); }} /></div>}
         {ending && <div className="li" style={{ display: "block" }}><Stopped pledges={[ending]} members={ids.map((x) => byPid.get(x)).filter((x): x is Partner => !!x)} onCancel={() => setEnding(null)} onDone={() => { setEnding(null); reloadAll(); }} /></div>}
         {pledges.data && !pledges.data.length && !pledgeForm && <div className="li muted small">No monthly promise. They give when they can.</div>}
       </div>
