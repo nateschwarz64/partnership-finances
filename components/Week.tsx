@@ -5,7 +5,8 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { money, shortDate as plainDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, pname, telHref, today, type Gift, type Partner, type Pledge, type PNote, type Task } from "@/lib/partners";
-import { aimsIdsOf } from "@/lib/support";
+import { aimsIdsOf, isAims } from "@/lib/support";
+import { ChangeEffect } from "@/components/PartnerChanges";
 import { NICK, NOTE_ICON, TOUCH, finishTask, iAm, isThisWeek, logTouch, monthlyCents, touchOf, weekEnd, weekStart, whatHappened, whoAmI, type Person, type Touch } from "@/lib/week";
 import { Icon } from "@/components/Icon";
 
@@ -220,6 +221,7 @@ function UpdateHelp({ t, onDone }: { t: Task; onDone: () => void }) {
 }
 
 // Someone's monthly giving ended: record when, thank them, and maybe send a small gift.
+const addDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 export function Stopped({ pledges, members, onDone, onCancel }: { pledges: Pledge[]; members: Partner[]; onDone: () => void; onCancel: () => void }) {
   const ids = members.map((m) => m.id).sort();
   const gifts = useQuery<{ gift_date: string }[]>(`last_gift:${ids.join(",")}`, (sb) => sb.from("pf_gifts").select("gift_date").in("partner_id", ids).order("gift_date", { ascending: false }).limit(1));
@@ -241,6 +243,7 @@ export function Stopped({ pledges, members, onDone, onCancel }: { pledges: Pledg
       <label className="field"><span>Last gift</span><input className="input" type="date" value={when} onChange={(e) => setLast(e.target.value)} /></label>
       <label className="toggle"><input type="checkbox" checked={thank} onChange={(e) => setThank(e.target.checked)} />Remind us to thank them</label>
       <label className="toggle"><input type="checkbox" checked={gift} onChange={(e) => setGift(e.target.checked)} />Remind us to send a small gift</label>
+      {!members.some(isAims) && <ChangeEffect on={when >= today() ? addDay(when) : today()} delta={-pledges.filter((p) => !p.end_date || p.end_date > when).reduce((t, p) => t + p.amount_cents, 0)} />}
       <p className="small muted">Their gifts, notes and history stay, and you keep in touch as before.</p>
       <div className="btn-row"><button className="btn pri" disabled={busy || !gifts.data} onClick={save}>Save</button><button className="btn ghost" onClick={onCancel}>Cancel</button></div>
     </div>

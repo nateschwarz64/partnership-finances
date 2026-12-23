@@ -12,6 +12,7 @@ import { matchPeriods } from "@/lib/statements";
 import { useSupport } from "@/lib/support";
 import { isThisWeek } from "@/lib/week";
 import { WeekCare } from "@/components/Week";
+import { PartnerChanges } from "@/components/PartnerChanges";
 
 type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither" | "unheard";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
@@ -223,6 +224,8 @@ function Partners() {
           <div className="sub">{gifts.data ? money(thisMonth, true) : "…"} from partners so far this month</div>
         </div>
       </div>
+
+      <PartnerChanges pledges={pl} partners={partners.data ?? []} households={households.data ?? []} aimsIds={aimsIds} needed={needed} ready={!!support && !!households.data} />
 
       <div ref={listTop} style={{ scrollMarginTop: 72 }} />
       <input className="input" type="search" placeholder="🔍 Find a partner" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 16 }} />
