@@ -5,9 +5,10 @@ import { COPY_EVERY_DAYS, copyStopped, lastCopy, type CopyStatus } from "@/lib/b
 import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 import { toastError, useQuery } from "@/lib/data";
 import { emergencyNow, goalSaved, stillToMove } from "@/lib/emergency";
-import { addMonths, localToday, money, monthKey, shortDate } from "@/lib/format";
+import { addMonths, localToday, money, monthKey, monthLabel, shortDate } from "@/lib/format";
 import { fundPace, pacedFunds } from "@/lib/pace";
 import { isShowing, whenText, type Reminder } from "@/lib/reminders";
+import { churchReports, pdfDue, type ChurchReport } from "@/lib/church";
 import { matchPeriods } from "@/lib/statements";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast } from "@/lib/data";
@@ -60,6 +61,7 @@ export function HomeMoney() {
   const reminders = useQuery<Reminder[]>("home_reminders", (sb) => sb.from("pf_reminders").select("*").is("done_on", null).order("due_on"));
   const year = new Date().getFullYear();
   const stmts = useQuery<{ pay_date: string }[]>(`statement_dates:${year}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${year}-01-20`));
+  const church = useQuery<ChurchReport[]>("church_reports", churchReports);
   const auto = useQuery<CopyStatus>("copy_status", (sb) => sb.from("pf_copy_status").select("on_since,checked_at,saved_at").single());
   // Only on a device that keeps copies, so it doesn't ask both of you.
   const [copied, setCopied] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function HomeMoney() {
   const ahead = pacedFunds(fm.data ?? [], funds.data ?? [], subs.data?.[0]?.carried_cents ?? 0).map((f) => ({ f, p: fundPace(f, due, true, day, days) })).filter((x) => x.p.state === "over");
   const missing = stmts.data ? matchPeriods(year, today, stmts.data).filter((r) => !r.stmt) : [];
   const stmt = missing[missing.length - 1];
+  const pdf = pdfDue((church.data ?? []).map((r) => r.month), today);
   const copyDue = !!auto.data && !auto.data.on_since && !!copied && daysAgo(copied) >= COPY_EVERY_DAYS;
 
   const rows = [
@@ -94,11 +97,12 @@ export function HomeMoney() {
       s: f.spent_cents > f.budget_cents ? `${money(f.spent_cents - f.budget_cents, true)} past its budget so far.` : `Likely to end about ${money(p.projected - f.budget_cents, true)} over.` })),
     ahead.length > 3 ? { key: "more", icon: "👀", tile: "b-butter", h: "/budget/", t: `${ahead.length - 3} more ${ahead.length === 4 ? "fund is" : "funds are"} a little ahead`, s: names(ahead.slice(3).map((x) => x.f.name)) } : null,
     stmt ? { key: "stmt", icon: "📄", tile: "b-lav", h: "/partners/import/", t: `Bring in the AIMS statement for ${stmt.label}`, s: missing.length > 1 ? `${missing.length} this year are missing.` : `Payday was around ${shortDate(stmt.payday)}.` } : null,
+    pdf ? { key: "church", icon: "⛪", tile: "b-lav", h: "/partners/springs/", t: `Bring in the Springs Church PDF for ${monthLabel(pdf)}`, s: "So everyone who gave through the church gets a thank-you." } : null,
     ...(reminders.data ?? []).filter(isShowing).map((r) => ({ key: r.id, icon: "⏰", tile: "b-lav", h: "/more/reminders/", t: r.title, s: whenText(r.due_on) })),
     copyStopped(auto.data) ? { key: "copy", icon: "🛟", tile: "b-blush", h: "/more/copy/", t: "The midnight copy has stopped", s: "Nothing is lost. See how to start it again." } : null,
     copyDue ? { key: "copy2", icon: "🛟", tile: "b-euc", h: "/more/copy/", t: "Save a fresh copy of the app", s: `The last one from this device is from ${shortDate(copied!)}.` } : null,
   ].filter(Boolean) as Row[];
-  const ready = fm.data && funds.data && subs.data && bills.data && lines.data && reminders.data && stmts.data && auto.data && latest.data;
+  const ready = fm.data && funds.data && subs.data && bills.data && lines.data && reminders.data && stmts.data && church.data && auto.data && latest.data;
 
   return (
     <section className="card" style={{ padding: "14px 16px 6px" }}>

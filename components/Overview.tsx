@@ -37,7 +37,7 @@ export function Overview() {
     return { months: months.length, list, total: list.reduce((s, [, v]) => s + v, 0) };
   }, [ubills.data]);
   const { tax, taxFund } = useTaxes();
-  const gifts = useQuery<{ partner_id: string | null; amount_cents: number }[]>(`gifts3p:${from}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents").gte("gift_date", from).lt("gift_date", thisMonth));
+  const gifts = useQuery<{ partner_id: string | null; amount_cents: number }[]>(`gifts3p:${from}`, (sb) => sb.from("pf_gifts").select("partner_id,amount_cents").is("pays_report_id", null).gte("gift_date", from).lt("gift_date", thisMonth));
 
   const costs = useMemo(() => {
     const funds = new Map<string, { name: string; sort: number; slug: string; total: number; cats: Map<string, number> }>();

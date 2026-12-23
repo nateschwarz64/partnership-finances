@@ -14,7 +14,7 @@ export default function Review() {
   const [year, setYear] = useState(new Date().getFullYear());
   const from = `${year}-01-01`, to = `${year}-12-01`;
   const fm = useQuery<FundMonth[]>(`review:fm:${year}`, (sb) => sb.from("pf_v_fund_months").select("*").gte("month", from).lte("month", to).order("sort"));
-  const gifts = useQuery<Gift[]>(`review:gifts:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,gift_date,amount_cents,kind").gte("gift_date", from).lte("gift_date", `${year}-12-31`));
+  const gifts = useQuery<Gift[]>(`review:gifts:${year}`, (sb) => sb.from("pf_gifts").select("partner_id,gift_date,amount_cents,kind").is("pays_report_id", null).gte("gift_date", from).lte("gift_date", `${year}-12-31`));
   const income = useQuery<Income[]>(`review:in:${year}`, (sb) => sb.from("pf_transactions").select("month,amount_cents,pf_funds!pf_transactions_fund_id_fkey!inner(kind)").eq("pf_funds.kind", "income").gte("month", from).lte("month", to));
   const { aimsIds, partners, now } = useSupport();
   const partnerGifts = useMemo(() => (partners.data ? (gifts.data ?? []).filter((g) => !g.partner_id || !aimsIds.has(g.partner_id)) : []), // eslint-disable-next-line react-hooks/exhaustive-deps

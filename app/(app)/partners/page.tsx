@@ -4,7 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
-import { money, monthKey, shortDate } from "@/lib/format";
+import { churchReports, pdfDue, type ChurchReport } from "@/lib/church";
+import { localToday, money, monthKey, monthLabel, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 import { GiftCardRow, type GiftCard } from "@/components/GiftCards";
@@ -28,13 +29,15 @@ export default function PartnersPage() {
 }
 function Partners() {
   const { partners, pledges, settings: goal, aimsIds, now: support } = useSupport();
-  const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").order("gift_date", { ascending: false }).limit(5000));
+  const gifts = useQuery<Gift[]>("gifts_all", (sb) => sb.from("pf_gifts").select("*").is("pays_report_id", null).order("gift_date", { ascending: false }).limit(5000));
   const toThank = useQuery<Gift[]>("gifts_to_thank", (sb) => sb.rpc("pf_gifts_to_thank")).data ?? [];
   const cardsToThank = useQuery<GiftCard[]>("gift_cards_to_thank", (sb) => sb.from("pf_gift_cards").select("*").is("thanked_at", null).not("giver", "is", null).order("given_on"));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
   const stmts = useQuery<Stmt[]>("support_statements", (sb) => sb.from("pf_support_statements").select("*").order("pay_date", { ascending: false }).limit(2));
   const yearStmts = useQuery<{ pay_date: string }[]>(`statement_dates:${new Date().getFullYear()}`, (sb) => sb.from("pf_support_statements").select("pay_date").gte("pay_date", `${new Date().getFullYear()}-01-20`));
   const missingCount = !yearStmts.data ? 0 : matchPeriods(new Date().getFullYear(), new Date().toLocaleDateString("en-CA"), yearStmts.data).filter((r) => !r.stmt).length;
+  const churchIn = useQuery<ChurchReport[]>("church_reports", churchReports);
+  const church = pdfDue((churchIn.data ?? []).map((r) => r.month), localToday());
   const households = useQuery<{ id: string; name: string }[]>("households", (sb) => sb.from("pf_households").select("id,name"));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -259,6 +262,7 @@ function Partners() {
         <div className="li"><b>Admin</b><div className="sub">Statements and paperwork</div></div>
         <Link href="/partners/import/" className="li">Bring in AIMS statements ›</Link>
         <Link href="/partners/statements/" className="li" style={missingCount > 0 ? { color: "var(--amb)" } : undefined}>{new Date().getFullYear()} statements{missingCount > 0 ? ` · ${missingCount} missing` : ""}{stmts.data?.[0] ? ` · last payday ${shortDate(stmts.data[0].pay_date)}` : ""} ›</Link>
+        <Link href="/partners/springs/" className="li" style={church ? { color: "var(--amb)" } : undefined}>Springs Church gifts{church ? ` · ${monthLabel(church)} isn't in yet` : ""} ›</Link>
         <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
         <Link href="/partners/year-end/" className="li">Year-end thank-yous ›</Link>
         <Link href="/partners/gift-cards/" className="li">🎁 Gift cards ›</Link>
