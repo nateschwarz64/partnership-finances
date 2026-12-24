@@ -37,9 +37,7 @@ export default function Budget() {
   const fundList = useQuery<Fund[]>("funds", (sb) => sb.from("pf_funds").select("*").is("archived_at", null).order("sort"));
   const moves = useQuery<MoveRow[]>(`moves:${month}`, (sb) => sb.from("pf_budget_moves").select("*").eq("month", month).order("created_at"));
   const [sheet, setSheet] = useState<null | { kind: "move" | "cover"; fund: string }>(null);
-  const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
   const giftCards = useQuery<GiftCard[]>("gift_cards_unused", (sb) => sb.from("pf_gift_cards").select("*").is("used_up_on", null).order("given_on"));
-  const toThank = useQuery<number>("held_to_thank", async (sb) => { const r = await sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null); return { data: r.count ?? 0, error: r.error }; });
   const [goalEdit, setGoalEdit] = useState<Partial<Fund> | null>(null);
   const goalBal = useQuery<GoalBalance[]>(`goals:${month}`, (sb) => sb.rpc("pf_goal_balances", { p_month: month }));
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
@@ -166,13 +164,6 @@ export default function Budget() {
             : <GoalCard key={g.id} f={g} b={goalBal.data?.find((x) => x.fund_id === g.id)} month={month} onEdit={() => setGoalEdit(g)} />)}
         </div>
       ) : <div className="small muted">For things like Christmas, trips or a car: save a set amount each month, and spend it when the time comes.</div>}
-      {(fundList.data ?? []).filter((f) => f.kind === "held").map((f) => (
-        <Link key={f.id} href="/budget/held/" className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, color: "inherit", textDecoration: "none" }}>
-          <span style={{ fontSize: 24 }}>{f.icon}</span>
-          <div style={{ flex: 1 }}><b>{f.name}</b><div className="small muted">{money(held.data?.find((h) => h.fund_id === f.id)?.balance_cents ?? 0, true)} set aside in checking for her{toThank.data ? ` · ${toThank.data} thank-you${toThank.data === 1 ? "" : "s"} to send` : ""}</div></div>
-          <span className="btn sm">Open</span>
-        </Link>
-      ))}
       {giftCards.data && <GiftCardsToUse cards={giftCards.data} onChange={() => giftCards.reload()} />}
       {goalEdit && <GoalSheet fund={goalEdit.id ? goalEdit : null} month={month} onClose={() => setGoalEdit(null)} />}
 

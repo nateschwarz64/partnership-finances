@@ -53,6 +53,7 @@ export default function Money() {
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
   const subsBal = useQuery<Carry[]>(`subs:${month}`, (sb) => sb.rpc("pf_subscriptions_balance", { p_month: month }));
   const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
+  const toThank = useQuery<number>("held_to_thank", async (sb) => { const r = await sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null); return { data: r.count ?? 0, error: r.error }; });
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
     return { data: r.count ?? 0, error: r.error };
@@ -296,6 +297,15 @@ export default function Money() {
           {accountCard("savings", savings, savingsGroups, savingsJobs)}
         </div>
       )}
+      {/* Savings that belong to someone else: shown here with ours, never ours to spend. */}
+      <h2 style={{ margin: "4px 0 0" }}>Not ours to spend</h2>
+      {helds.map((f) => (
+        <Link key={f.id} href="/budget/held/" className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, color: "inherit", textDecoration: "none" }}>
+          <span style={{ fontSize: 24 }}>{f.icon}</span>
+          <div style={{ flex: 1 }}><b>{f.name}</b><div className="small muted">{money(held.data?.find((h) => h.fund_id === f.id)?.balance_cents ?? 0, true)} set aside in {f.kept_in} for her{toThank.data ? ` · ${toThank.data} thank-you${toThank.data === 1 ? "" : "s"} to send` : ""}</div></div>
+          <span className="btn sm">Open</span>
+        </Link>
+      ))}
       <Stocks />
       <p className="small muted">Investments and the AIMS account aren&apos;t counted here. Each fund is judged on its own on the Budget tab.</p>
 
