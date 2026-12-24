@@ -28,10 +28,12 @@ async function stooq(t: string): Promise<Quote | null> {
   const r = await fetch(`https://stooq.com/q/l/?s=${encodeURIComponent(t.toLowerCase().replace(/\./g, "-"))}.us&f=sd2t2c&h&e=csv`);
   if (!r.ok) return null;
   const [, line] = (await r.text()).trim().split(/\r?\n/);
-  const [, date, time, close] = (line ?? "").split(",");
+  const [, date, , close] = (line ?? "").split(",");
   const price = Number(close);
   if (!(price > 0)) return null;
-  return { price, at: /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T${/^\d{2}:\d{2}:\d{2}$/.test(time) ? time : "16:00:00"}-05:00`).toISOString() : new Date().toISOString() };
+  // Stooq gives the day only: count it as that day's close (4 PM New York), or now if that close is still ahead.
+  const close4pm = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T21:00:00Z`) : new Date();
+  return { price, at: (close4pm > new Date() ? new Date() : close4pm).toISOString() };
 }
 async function quote(t: string): Promise<Quote | null> {
   try { const q = await yahoo(t); if (q) return q; } catch { /* try the next one */ }
