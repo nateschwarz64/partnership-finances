@@ -11,6 +11,7 @@ import type { GoalBalance } from "@/components/Goals";
 import type { PersonalBalance } from "@/components/Personal";
 import { emergencySaved, emergencyTarget, monthSpend } from "@/lib/emergency";
 import { targets } from "@/lib/moves";
+import { Stocks } from "@/components/Stocks";
 
 type Acct = { account_id: string; name: string; kind: "checking" | "savings" | "card"; typed_cents: number | null; typed_on: string | null; since_cents: number; today_cents: number | null };
 type Carry = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
@@ -295,6 +296,7 @@ export default function Money() {
           {accountCard("savings", savings, savingsGroups, savingsJobs)}
         </div>
       )}
+      <Stocks />
       <p className="small muted">Investments and the AIMS account aren&apos;t counted here. Each fund is judged on its own on the Budget tab.</p>
 
       {assign && <AssignSheet where={assign} free={free[assign]} month={month} plan={plan(assign)} all={list.filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs" && (assign === "checking" || (f.saving && f.kept_in === "savings" && f.slug !== "emergency")))} onClose={() => setAssign(null)} />}

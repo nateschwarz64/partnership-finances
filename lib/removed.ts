@@ -64,6 +64,7 @@ export function describe(r: RemovedRow): { icon: string; title: string; sub: str
     case "pf_wars": return { icon: "⚔️", title: d.name ?? "War", sub: "War" };
     case "pf_war_contenders": return { icon: "⚔️", title: d.label ?? "Store", sub: "In a war" };
     case "pf_utility_bills": return { icon: "💡", title: `${amt} utility bill`, sub: d.month ? new Date(`${d.month}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : "" };
+    case "pf_stocks": return { icon: "📈", title: `${d.owner ?? ""} stock`.trim(), sub: d.ticker ?? "" };
     default: return { icon: "📄", title: "Something removed", sub: "" };
   }
 }
