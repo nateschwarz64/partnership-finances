@@ -97,7 +97,7 @@ export default function Held() {
           </div>
         );
       })}
-      <p className="small"><Link href="/budget/">Back to Budget</Link></p>
+      <p className="small"><Link href="/budget/money/">Back to Where our money is</Link></p>
     </>
   );
 }
