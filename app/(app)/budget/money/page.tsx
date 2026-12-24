@@ -53,6 +53,7 @@ export default function Money() {
   const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month }));
   const subsBal = useQuery<Carry[]>(`subs:${month}`, (sb) => sb.rpc("pf_subscriptions_balance", { p_month: month }));
   const held = useQuery<{ fund_id: string; balance_cents: number }[]>("held_balances", (sb) => sb.from("pf_v_held_balances").select("fund_id,balance_cents"));
+  const aims = useQuery<{ name: string; balance_cents: number | null; balance_on: string | null; monthly_pay_cents: number | null; months: number | null }[]>("aims_buffer", (sb) => sb.rpc("pf_aims_buffer"));
   const toThank = useQuery<number>("held_to_thank", async (sb) => { const r = await sb.from("pf_fund_gifts").select("id", { count: "exact", head: true }).is("thanked_at", null); return { data: r.count ?? 0, error: r.error }; });
   const waiting = useQuery<number>("to_sort_count", async (sb) => {
     const r = await sb.from("pf_transactions").select("id", { count: "exact", head: true }).in("status", ["to_sort", "review"]);
@@ -297,6 +298,17 @@ export default function Money() {
           {accountCard("savings", savings, savingsGroups, savingsJobs)}
         </div>
       )}
+      {(aims.data ?? []).map((b) => (
+        <Link key="aims" href="/partners/statements/" className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, color: "inherit", textDecoration: "none" }}>
+          <span style={{ fontSize: 24 }}>🛡️</span>
+          <div style={{ flex: 1 }}>
+            <div className="small muted">{b.name} · buffer for the AIMS part of our pay</div>
+            <b className="num" style={{ fontSize: 22 }}>{b.balance_cents === null ? "Not entered yet" : money(b.balance_cents, true)}</b>
+            <div className="small muted">{b.months !== null ? `Covers about ${Number(b.months).toLocaleString("en-US", { maximumFractionDigits: 1 })} months of AIMS pay (${money(b.monthly_pay_cents, true)} a month). ` : ""}{b.balance_on ? `As of ${shortDate(b.balance_on)}. ` : ""}Kept for pay, not counted in checking or savings.</div>
+          </div>
+        </Link>
+      ))}
+
       {/* Savings that belong to someone else: shown here with ours, never ours to spend. */}
       <h2 style={{ margin: "4px 0 0" }}>Not ours to spend</h2>
       {helds.map((f) => (
@@ -307,7 +319,7 @@ export default function Money() {
         </Link>
       ))}
       <Stocks />
-      <p className="small muted">Investments and the AIMS account aren&apos;t counted here. Each fund is judged on its own on the Budget tab.</p>
+      <p className="small muted">Investments and the AIMS account aren&apos;t counted in checking or savings. Each fund is judged on its own on the Budget tab.</p>
 
       {assign && <AssignSheet where={assign} free={free[assign]} month={month} plan={plan(assign)} all={list.filter((f) => f.kind === "spending" && !f.personal && f.slug !== "subs" && (assign === "checking" || (f.saving && f.kept_in === "savings" && f.slug !== "emergency")))} onClose={() => setAssign(null)} />}
     </>
