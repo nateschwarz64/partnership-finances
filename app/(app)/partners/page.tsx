@@ -255,14 +255,9 @@ function Partners() {
         {partners.data && !list.length && <div className="li muted">{filter === "unheard" ? "Every monthly partner gets an update 🎉" : "No one matches."}</div>}
       </div>
 
-      <div className="card row-list">
-        <div className="li"><b>Admin</b><div className="sub">Statements and paperwork</div></div>
-        <Link href="/partners/import/" className="li">Bring in AIMS statements ›</Link>
-        <Link href="/partners/statements/" className="li" style={missingCount > 0 ? { color: "var(--amb)" } : undefined}>{new Date().getFullYear()} statements{missingCount > 0 ? ` · ${missingCount} missing` : ""}{stmts.data?.[0] ? ` · last payday ${shortDate(stmts.data[0].pay_date)}` : ""} ›</Link>
-        <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
-        <Link href="/partners/year-end/" className="li">Year-end thank-yous ›</Link>
-        <Link href="/partners/gift-cards/" className="li">🎁 Gift cards ›</Link>
-      </div>
+      <Link href="/more/#partner-tools" className="card small muted" style={{ padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center", color: "inherit", textDecoration: "none" }}>
+        <span>AIMS statements{missingCount > 0 ? ` (${missingCount} missing)` : ""}, missed gifts, year-end thank-yous and gift cards are under More</span><span>›</span>
+      </Link>
     </>
   );
 }

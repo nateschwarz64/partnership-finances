@@ -6,9 +6,9 @@ import { refreshAll, useLoadProblem } from "@/lib/data";
 import { Icon } from "./Icon";
 import { Toaster } from "./ui";
 
-// Four places, in the order the week flows: what's next, money, people, the rest.
+// Three main places, then everything else under More.
 const NAV = [
-  { href: "/", label: "Home", icon: "home" },
+  { href: "/", label: "Today", icon: "home" },
   { href: "/budget", label: "Budget", icon: "money" },
   { href: "/partners", label: "Partners", icon: "users" },
   { href: "/more", label: "More", icon: "more" },
