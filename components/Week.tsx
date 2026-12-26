@@ -7,6 +7,7 @@ import { money, shortDate as plainDate } from "@/lib/format";
 import { PEOPLE, TASK_ICON, pname, telHref, today, type Gift, type Partner, type Pledge, type PNote, type Task } from "@/lib/partners";
 import { aimsIdsOf, isAims } from "@/lib/support";
 import { ChangeEffect } from "@/components/PartnerChanges";
+import { ThankRow } from "@/components/PartnerBits";
 import { NICK, NOTE_ICON, TOUCH, finishTask, iAm, isThisWeek, logTouch, monthlyCents, touchOf, weekEnd, weekStart, whatHappened, whoAmI, type Person, type Touch } from "@/lib/week";
 import { Icon } from "@/components/Icon";
 
@@ -23,8 +24,8 @@ export function WhoSeg({ value, onPick, either }: { value: string | null; onPick
   return <div className="seg">{[...PEOPLE, ...(either ? [null] : [])].map((p) => <button key={p ?? "either"} type="button" className={value === p ? "on" : ""} aria-pressed={value === p} onClick={() => onPick(p)}>{p ? NICK[p] : "Either"}</button>)}</div>;
 }
 
-// Who to reach out to this week, on Home and on Partners.
-export function WeekCare({ whose = "both" }: { whose?: Whose }) {
+// Who to reach out to this week, on Today and on Partners. On Today, the first few thank-yous can be ticked off right there.
+export function WeekCare({ whose = "both", thankHere = false, onCount }: { whose?: Whose; thankHere?: boolean; onCount?: (n: number) => void }) {
   const partners = useQuery<Partner[]>("partners", (sb) => sb.from("pf_partners").select("*").is("archived_at", null).order("last_name").order("first_name"));
   const pledges = useQuery<Pledge[]>("pledges_all", (sb) => sb.from("pf_pledges").select("*"));
   const tasks = useQuery<Task[]>("tasks_open", (sb) => sb.from("pf_partner_tasks").select("*").is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }));
@@ -49,6 +50,7 @@ export function WeekCare({ whose = "both" }: { whose?: Whose }) {
   const ready = partners.data && pledges.data && tasks.data && done.data && thank.data && cards.data && baby.data !== null && (planned || list.length > 0);
   const thanks = (thank.data ?? []).length + (cards.data ?? []).length;
   const toGo = list.length + (thanks ? 1 : 0) + (baby.data ? 1 : 0);
+  useEffect(() => { if (ready) onCount?.(list.length + thanks + (baby.data ?? 0)); }, [ready, list.length, thanks, baby.data, onCount]);
 
   const aims = aimsIdsOf(partners.data ?? []);
   const family = (p: Partner) => (p.household_id ? (partners.data ?? []).filter((x) => x.household_id === p.household_id) : [p]);
@@ -82,7 +84,7 @@ export function WeekCare({ whose = "both" }: { whose?: Whose }) {
   );
   const shown = more ? list : list.slice(0, 7);
   return (
-    <section className="card" style={{ padding: "14px 16px 6px" }}>
+    <section className="card" style={{ padding: "14px 16px 6px", scrollMarginTop: 72 }} id="care">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <h2>Care for partners</h2>
         {ready && (toGo > 0 || finished.length > 0) && <span className="pill p-grn">{finished.length ? `${finished.length} done${toGo ? ", " : ""}` : ""}{toGo ? `${toGo} to go` : ""}</span>}
@@ -91,7 +93,8 @@ export function WeekCare({ whose = "both" }: { whose?: Whose }) {
         {!ready && <div className="muted small" style={{ padding: "12px 0" }}>Getting this week&apos;s list…</div>}
         {ready && shown.map((t) => row(t))}
         {ready && list.length > 7 && <button className="li linklike small" style={{ padding: "12px 0" }} onClick={() => setMore(!more)}>{more ? "Show less" : `Show ${list.length - 7} more`}</button>}
-        {ready && thanks > 0 && thankRow("/partners/#thanks", "🙏", thanks, "For gifts that haven't been thanked yet.")}
+        {ready && thankHere && (thank.data ?? []).slice(0, 3).map((g) => <div key={g.id} className="flush"><ThankRow g={g} partner={g.partner_id ? byId.get(g.partner_id) : undefined} onChange={() => thank.reload()} /></div>)}
+        {ready && thanks > (thankHere ? Math.min(3, (thank.data ?? []).length) : 0) && thankRow("/partners/#thanks", "🙏", thanks - (thankHere ? Math.min(3, (thank.data ?? []).length) : 0), thankHere ? "More gifts to thank, on Partners." : "For gifts that haven't been thanked yet.")}
         {ready && !!baby.data && thankRow("/budget/held/", "🐣", baby.data, "For gifts to our daughter's savings.")}
         {ready && !toGo && <div className="empty" style={{ padding: "18px 0" }}><b>{finished.length ? "That's everyone for this week 🎉" : "No one on the list this week"}</b>{finished.length ? "New names come on Monday." : <Link href="/partners/rules/" style={{ textDecoration: "underline" }}>Choose how often we reach out</Link>}</div>}
         {ready && finished.length > 0 && <button className="li linklike small muted" style={{ padding: "12px 0" }} onClick={() => setShowDone(!showDone)}>{showDone ? "Hide what's done" : `See the ${finished.length} done this week`}</button>}

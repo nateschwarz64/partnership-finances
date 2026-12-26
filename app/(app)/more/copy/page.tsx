@@ -46,7 +46,7 @@ export default function SaveCopy() {
             <b><Icon name="check" size="sm" /> Ready: {rowsIn(copy).toLocaleString("en-US")} records</b>
             <button className="btn pri" style={{ minHeight: 46 }} onClick={save}><Icon name="download" />Save the file</button>
           </>}
-        <p className="small muted">{last ? `Last saved from this device ${shortDate(last)}. ` : ""}Home reminds you after two weeks, unless the midnight copy is on.</p>
+        <p className="small muted">{last ? `Last saved from this device ${shortDate(last)}. ` : ""}Today reminds you after two weeks, unless the midnight copy is on.</p>
       </section>
       <MidnightCopy />
       <section className="card card-pad small" style={{ display: "grid", gap: 6 }}>

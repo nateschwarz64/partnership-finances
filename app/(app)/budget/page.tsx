@@ -201,7 +201,9 @@ export default function Budget() {
         </Link>
       )}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/compare/">📊 Budget, spent &amp; ideal</Link><Link className="btn" href="/budget/ideal/">🌱 Ideal budget</Link><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      <Link href="/more/#budget-tools" className="card small muted" style={{ padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center", color: "inherit", textDecoration: "none" }}>
+        <span>Bills, bank downloads, Amazon, ideal budget and more are under More</span><span>›</span>
+      </Link>
     </>
   );
 }
