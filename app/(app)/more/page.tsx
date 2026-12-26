@@ -32,28 +32,6 @@ export default function More() {
     location.href = href("/login/");
   }
 
-  // Everything that used to fill the bottom of Budget and Partners, so those pages stay about the month and the people.
-  const groups = [
-    { id: "budget-tools", t: "Budget tools", links: [
-      { href: "/budget/bills/", t: "📅 Bills", s: "What's due, what's paid, and what's on autopay" },
-      { href: "/budget/import/", t: "🏦 Add a bank download", s: "Bring in purchases the alerts missed" },
-      { href: "/budget/amazon/", t: "🛒 Amazon orders", s: "Match orders to card charges" },
-      { href: "/budget/check/", t: "🔍 Double-check sorting", s: "Look over what's been sorted" },
-      { href: "/budget/compare/", t: "📊 Budget, spent & ideal", s: "Every fund side by side" },
-      { href: "/budget/ideal/", t: "🌱 Ideal budget", s: "Where we're stepping toward" },
-      { href: "/budget/plan/", t: "➕ Where extra money goes", s: "Which funds get leftovers first" },
-      { href: "/budget/subscriptions/", t: "🔄 Subscriptions", s: "Everything that renews" },
-      { href: "/budget/utilities/", t: "💡 Utilities", s: "Bills that change month to month" },
-      { href: "/budget/wars/", t: "⚔️ Wars", s: "Which store is winning" },
-    ] },
-    { id: "partner-tools", t: "Partner tools", links: [
-      { href: "/partners/import/", t: "📄 Bring in AIMS statements", s: "Gifts and paychecks from the monthly statement" },
-      { href: "/partners/statements/", t: "🗂️ This year's statements", s: "Which months are in and which are missing" },
-      { href: "/partners/missing/", t: "💛 Missed monthly gifts", s: "Monthly partners whose gift didn't come" },
-      { href: "/partners/year-end/", t: "✉️ Year-end thank-yous", s: "Everyone who gave this year" },
-      { href: "/partners/gift-cards/", t: "🎁 Gift cards", s: "Who gave them and what's left on each" },
-    ] },
-  ];
   const links = [
     { href: "/more/finances/", t: "Our finances", s: "The report to talk through with someone or save as a PDF", icon: "file", tile: "b-euc" },
     { href: "/review/", t: "Year in review", s: "Each fund month by month, and support against the goal", icon: "chart", tile: "b-lav" },
@@ -66,19 +44,6 @@ export default function More() {
   return (
     <div style={{ maxWidth: 560, display: "grid", gap: 16 }}>
       <h1>More</h1>
-      {groups.map((g) => (
-        <nav key={g.id} id={g.id} className="card" style={{ padding: "4px 16px", scrollMarginTop: 72 }}>
-          <div className="row-list">
-            <div style={{ padding: "12px 0 4px" }}><h2>{g.t}</h2></div>
-            {g.links.map((l) => (
-              <Link key={l.href} className="li" href={l.href} style={{ padding: "12px 0" }}>
-                <div className="grow"><div className="t">{l.t}</div><div className="sub" style={{ whiteSpace: "normal" }}>{l.s}</div></div>
-                <span className="muted"><Icon name="chev" /></span>
-              </Link>
-            ))}
-          </div>
-        </nav>
-      ))}
       <section className="card card-pad" style={{ display: "grid", gap: 10 }}><h2>Look</h2><ThemePicker /></section>
       <nav className="card" style={{ padding: "4px 16px" }}>
         <div className="row-list">

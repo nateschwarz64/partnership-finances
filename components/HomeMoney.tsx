@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { COPY_EVERY_DAYS, copyStopped, lastCopy, type CopyStatus } from "@/lib/backup";
 import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
 import { toastError, useQuery } from "@/lib/data";
@@ -20,25 +20,23 @@ const daysAgo = (d: string) => Math.floor((Date.now() - new Date(`${d}T12:00:00`
 // After this many days without anything new, an account needs a bank download.
 const STALE_DAYS = 3;
 const names = (xs: string[]) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} more`);
-// todo: something to do (rather than just to know), counted on Today. act: a button to finish it right here.
-type Row = { key: string; icon: string; tile: string; t: string; s: string; h: string; todo?: boolean; act?: ReactNode };
+type Row = { key: string; icon: string; tile: string; t: string; s: string; h: string };
 
 function Line({ r }: { r: Row }) {
-  const link = (
-    <Link href={r.h} className="li" style={{ padding: "12px 0", flex: 1 }}>
+  return (
+    <Link href={r.h} className="li" style={{ padding: "12px 0" }}>
       <span className={`itile ${r.tile}`} style={{ fontSize: 19 }}>{r.icon}</span>
       <div className="grow"><div className="t">{r.t}</div><div className="sub" style={{ whiteSpace: "normal" }}>{r.s}</div></div>
-      {!r.act && <span className="muted"><Icon name="chev" /></span>}
+      <span className="muted"><Icon name="chev" /></span>
     </Link>
   );
-  return r.act ? <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{link}{r.act}</div> : link;
 }
 
 // last = newest purchase; upto = the later of that and the day the account was last brought in.
 type Latest = { id: string; name: string; last: string; upto: string }[];
 
 // What to do to pay our bills and stay on track this month.
-export function HomeMoney({ onCount }: { onCount?: (n: number) => void } = {}) {
+export function HomeMoney() {
   // Newest purchase date per account (accounts that have never had any are left out).
   const latest = useQuery<Latest>("home_latest", async (sb) => {
     const a = await sb.from("pf_accounts").select("id,name,synced_on").is("archived_at", null).order("sort");
@@ -87,34 +85,23 @@ export function HomeMoney({ onCount }: { onCount?: (n: number) => void } = {}) {
   const copyDue = !!auto.data && !auto.data.on_since && !!copied && daysAgo(copied) >= COPY_EVERY_DAYS;
 
   const rows = [
-    late.length ? { key: "late", icon: "🔎", tile: "b-butter", h: "/budget/bills/", todo: true, t: late.length === 1 ? `Did ${late[0].bill.name} get paid?` : `Did these ${late.length} bills get paid?`,
+    late.length ? { key: "late", icon: "🔎", tile: "b-butter", h: "/budget/bills/", t: late.length === 1 ? `Did ${late[0].bill.name} get paid?` : `Did these ${late.length} bills get paid?`,
       s: late.length === 1 ? `It was due ${shortDate(late[0].date)} and hasn't shown up in the bank yet.` : `${names(late.map((d) => d.bill.name))} haven't shown up in the bank yet.` } : null,
-    coming.length ? { key: "bills", icon: "📅", tile: "b-lav", h: "/budget/bills/", todo: byHand.length > 0,
-      act: byHand.length === 1 && byHand[0].bill.url?.startsWith("https://") ? <a className="btn sm" style={{ minHeight: 40 }} href={byHand[0].bill.url} target="_blank" rel="noreferrer">Pay ↗</a> : undefined,
+    coming.length ? { key: "bills", icon: "📅", tile: "b-lav", h: "/budget/bills/",
       t: byHand.length ? `${byHand.length} ${byHand.length === 1 ? "bill" : "bills"} to pay by ${shortDate(byHand[byHand.length - 1].date)}` : `${coming.length} ${coming.length === 1 ? "bill comes" : "bills come"} out by ${shortDate(coming[coming.length - 1].date)}`,
       s: byHand.length ? `${names(byHand.map((d) => d.bill.name))}. ${coming.length > byHand.length ? `${coming.length - byHand.length} more on autopay. ` : ""}${money(total, true)} in all.${setAside}` : `On autopay. ${money(total, true)} in all.${setAside}` } : null,
     ...ahead.slice(0, 3).map(({ f, p }) => ({ key: f.fund_id, icon: f.icon ?? "•", tile: "b-butter", h: `/budget/purchases/?fund=${f.fund_id}&month=${month}`, t: `${f.name} is a little ahead`,
       s: f.spent_cents > f.budget_cents ? `${money(f.spent_cents - f.budget_cents, true)} past its budget so far.` : `Likely to end about ${money(p.projected - f.budget_cents, true)} over.` })),
     ahead.length > 3 ? { key: "more", icon: "👀", tile: "b-butter", h: "/budget/", t: `${ahead.length - 3} more ${ahead.length === 4 ? "fund is" : "funds are"} a little ahead`, s: names(ahead.slice(3).map((x) => x.f.name)) } : null,
-    stmt ? { key: "stmt", icon: "📄", tile: "b-lav", h: "/partners/import/", todo: true, t: `Bring in the AIMS statement for ${stmt.label}`, s: missing.length > 1 ? `${missing.length} this year are missing.` : `Payday was around ${shortDate(stmt.payday)}.` } : null,
-    ...(reminders.data ?? []).filter(isShowing).map((r) => ({ key: r.id, icon: "⏰", tile: "b-lav", h: "/more/reminders/", t: r.title, s: whenText(r.due_on), todo: true,
-      act: <button className="btn sm" style={{ minHeight: 40 }} onClick={() => reminderDone(r)}><Icon name="check" size="sm" />Done</button> })),
-    copyStopped(auto.data) ? { key: "copy", icon: "🛟", tile: "b-blush", h: "/more/copy/", todo: true, t: "The midnight copy has stopped", s: "Nothing is lost. See how to start it again." } : null,
-    copyDue ? { key: "copy2", icon: "🛟", tile: "b-euc", h: "/more/copy/", todo: true, t: "Save a fresh copy of the app", s: `The last one from this device is from ${shortDate(copied!)}.` } : null,
+    stmt ? { key: "stmt", icon: "📄", tile: "b-lav", h: "/partners/import/", t: `Bring in the AIMS statement for ${stmt.label}`, s: missing.length > 1 ? `${missing.length} this year are missing.` : `Payday was around ${shortDate(stmt.payday)}.` } : null,
+    ...(reminders.data ?? []).filter(isShowing).map((r) => ({ key: r.id, icon: "⏰", tile: "b-lav", h: "/more/reminders/", t: r.title, s: whenText(r.due_on) })),
+    copyStopped(auto.data) ? { key: "copy", icon: "🛟", tile: "b-blush", h: "/more/copy/", t: "The midnight copy has stopped", s: "Nothing is lost. See how to start it again." } : null,
+    copyDue ? { key: "copy2", icon: "🛟", tile: "b-euc", h: "/more/copy/", t: "Save a fresh copy of the app", s: `The last one from this device is from ${shortDate(copied!)}.` } : null,
   ].filter(Boolean) as Row[];
   const ready = fm.data && funds.data && subs.data && bills.data && lines.data && reminders.data && stmts.data && auto.data && latest.data;
-  const todo = rows.filter((r) => r.todo).length;
-  useEffect(() => { if (ready) onCount?.(todo); }, [ready, todo, onCount]);
-  async function reminderDone(r: Reminder) {
-    const { data, error } = await supabase().rpc("pf_reminder_done", { p_id: r.id });
-    if (error) return toastError(error);
-    const next = data as Reminder | null;
-    toast(next && !next.done_on ? `Done · next one ${shortDate(next.due_on)}` : "Done");
-    reminders.reload();
-  }
 
   return (
-    <section className="card" style={{ padding: "14px 16px 6px", scrollMarginTop: 72 }} id="money">
+    <section className="card" style={{ padding: "14px 16px 6px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <h2>Pay bills, stay on track</h2>
         {ready && <span className={`pill ${ahead.length ? "p-amb" : "p-grn"}`}>{ahead.length ? `${ahead.length} to watch` : "On track"}</span>}

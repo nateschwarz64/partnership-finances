@@ -42,7 +42,7 @@ export default function Reminders() {
   return (
     <div style={{ maxWidth: 640, display: "grid", gap: 16 }}>
       <div className="page-head">
-        <div><h1>Reminders</h1><p className="muted">Renewals and other dates to keep. Each one shows on Today ahead of time.</p></div>
+        <div><h1>Reminders</h1><p className="muted">Renewals and other dates to keep. Each one shows on Home ahead of time.</p></div>
         <button className="btn pri sm" onClick={() => setEdit({ heads_up_days: 30, repeat_months: 12 })}>+ Reminder</button>
       </div>
       {list.data && !hasMedicaid && (
@@ -50,7 +50,7 @@ export default function Reminders() {
           <span className="itile b-lav"><Icon name="shield" /></span>
           <div style={{ display: "grid", gap: 6, flex: 1 }}>
             <h3>Medicaid renewal</h3>
-            <p className="small muted">Health First Colorado renews once a year. Add your renewal date (it&apos;s on your last renewal letter and in PEAK) and it shows on Today two months before.</p>
+            <p className="small muted">Health First Colorado renews once a year. Add your renewal date (it&apos;s on your last renewal letter and in PEAK) and it shows on Home two months before.</p>
             <div><button className="btn sm" onClick={() => setEdit({ ...MEDICAID })}>Add Medicaid renewal</button></div>
           </div>
         </section>
@@ -83,7 +83,7 @@ export default function Reminders() {
                 <label className="small" style={{ flex: 1 }}>Repeats<select className="input" value={String(edit.repeat_months ?? "")} onChange={(e) => setEdit({ ...edit, repeat_months: e.target.value ? +e.target.value : null })}>
                   {REPEATS.map(([t, m]) => <option key={t} value={m ?? ""}>{t}</option>)}</select></label>
               </div>
-              <label className="small">Show on Today this many days before<input className="input num" type="number" min={0} max={365} value={edit.heads_up_days ?? 30} onChange={(e) => setEdit({ ...edit, heads_up_days: Math.max(0, Math.min(365, +e.target.value || 0)) })} /></label>
+              <label className="small">Show on Home this many days before<input className="input num" type="number" min={0} max={365} value={edit.heads_up_days ?? 30} onChange={(e) => setEdit({ ...edit, heads_up_days: Math.max(0, Math.min(365, +e.target.value || 0)) })} /></label>
               <label className="small">Notes <span className="muted">(optional)</span><textarea className="input" rows={3} value={edit.note ?? ""} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></label>
               <label className="small">Website <span className="muted">(optional)</span><input className="input" inputMode="url" autoCapitalize="off" autoCorrect="off" value={edit.url ?? ""} onChange={(e) => setEdit({ ...edit, url: e.target.value })} /></label>
               {cleanUrl(edit.url) && <a className="small" href={cleanUrl(edit.url)!} target="_blank" rel="noopener noreferrer" style={{ justifySelf: "start" }}>Open {siteName(edit.url)} ↗</a>}
