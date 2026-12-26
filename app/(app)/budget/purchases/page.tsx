@@ -9,6 +9,7 @@ import { InlineSort } from "@/components/InlineSort";
 import { ViewReceipt } from "@/components/Receipts";
 import { SplitSheet } from "@/components/SplitSheet";
 import { AmazonHelp } from "@/components/AmazonHelp";
+import { PersonalLines, type PersonalBalance } from "@/components/Personal";
 import type { Account, Category, Fund, Tx } from "@/lib/types";
 import Link from "next/link";
 import { billsDue, billWindow, type Bill, type BillLine } from "@/lib/bills";
@@ -78,6 +79,9 @@ export default function Purchases() {
   const fund = fundId && fundId !== "none" ? fundById.get(fundId) : undefined;
   const moneyIn = rows.reduce((a, t) => a + Math.max(0, t.amount_cents), 0);
   const spent = rows.reduce((a, t) => a + Math.max(0, -t.amount_cents), 0);
+  // Personal money lives inside its fund (Fun): each person's amount, what's left, and Edit, shown here rather than on Budget.
+  const personalHere = fund ? (funds.data ?? []).filter((f) => f.personal && (f.parent_id === fund.id || f.id === fund.id)) : [];
+  const personalBal = useQuery<PersonalBalance[]>(`personal:${month}`, (sb) => sb.rpc("pf_personal_balances", { p_month: month === "all" ? monthKey() : month }));
   const monthChoices = Array.from({ length: 24 }, (_, i) => addMonths(monthKey(), -i));
   // Change a filter and keep the address in step, so Back and shared links land on the same view.
   function pick(next: { month?: string; fund?: string | null; account?: string | null }) {
@@ -204,6 +208,7 @@ export default function Purchases() {
             ))}
             <div className="small muted">{money(due.filter((d) => !d.paid).reduce((s, d) => s + d.bill.amount_cents, 0))} still to come this month. <Link href="/budget/bills/">All bills</Link></div>
           </>}
+          {personalHere.length > 0 && <PersonalLines funds={personalHere} balances={personalBal.data ?? []} month={month} current={month === monthKey()} />}
           <button className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => pick({ fund: null })}>See every fund</button>
         </div>
       )}

@@ -14,7 +14,7 @@ import { workOutIdeal } from "@/lib/ideal";
 import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardHint, GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { EmergencyCard, GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
-import { PersonalCard, PersonalLines, type PersonalBalance } from "@/components/Personal";
+import { PersonalCard, type PersonalBalance } from "@/components/Personal";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
 type MoveRow = { id: string; from_fund: string | null; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
@@ -132,8 +132,6 @@ export default function Budget() {
           need={needOf(f, p)}
           onCover={() => setSheet({ kind: "cover", fund: f.fund_id })}>
           {giftCards.data && <GiftCardHint cards={giftCards.data} slug={f.slug} />}
-          {/* Personal money lives inside its parent's card (Fun), but each line keeps its own amount and rollover. */}
-          {personal.some((x) => x.parent_id === f.fund_id) && <PersonalLines funds={personal.filter((x) => x.parent_id === f.fund_id)} balances={personalBal.data ?? []} month={month} current={current} />}
         </FundCard></Fragment>)}
       </div>
 
