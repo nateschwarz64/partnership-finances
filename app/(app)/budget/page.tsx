@@ -201,7 +201,7 @@ export default function Budget() {
         </Link>
       )}
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/ideal/">🌱 Ideal budget</Link><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
+      <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/budget/compare/">📊 Budget, spent &amp; ideal</Link><Link className="btn" href="/budget/ideal/">🌱 Ideal budget</Link><Link className="btn" href="/budget/plan/">Where extra money goes</Link><Link className="btn" href="/budget/import/">Add a bank download</Link><Link className="btn" href="/budget/amazon/">🛒 Amazon orders</Link><Link className="btn" href="/budget/check/">Double-check sorting</Link><Link className="btn" href="/budget/bills/">📅 Bills</Link><Link className="btn" href="/budget/subscriptions/">🔄 Subscriptions</Link><Link className="btn" href="/budget/utilities/">💡 Utilities</Link><Link className="btn" href="/budget/wars/">⚔️ Wars</Link></div>
     </>
   );
 }

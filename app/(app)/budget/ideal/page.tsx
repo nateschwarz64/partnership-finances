@@ -173,7 +173,7 @@ export default function IdealBudget() {
         </div>
       )}
 
-      <p className="small"><Link href="/budget/">Back to Budget</Link></p>
+      <div className="btn-row"><Link className="btn" href="/budget/compare/">📊 Budget, spent &amp; ideal</Link><Link className="btn ghost" href="/budget/">Back to Budget</Link></div>
     </>
   );
 }
