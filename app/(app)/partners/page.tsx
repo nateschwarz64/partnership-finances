@@ -191,7 +191,8 @@ function Partners() {
           <span style={{ fontSize: 24 }}>🤝</span>
           <div className="grow"><div className="sub">Given by partners this month (not counting AIMS)</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{gifts.data ? money(thisMonth, true) : "…"}</div>
-            <div className="sub">{gifts.data ? `${monthLabel(lastM)}: ${money(lastMonth, true)} · ${year} so far: ${money(thisYear, true)}` : "Adding it up…"}</div></div>
+            <div className="sub">{gifts.data ? `${monthLabel(lastM)}: ${money(lastMonth, true)} · ${year} so far: ${money(thisYear, true)}` : "Adding it up…"}</div>
+            <div className="sub">Promised: <b>{amt(pledged)} a month</b>{support ? ` from ${monthlyIds.size} monthly partners` : ""}</div></div>
         </div>
         <div className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 24 }}>💵</span>

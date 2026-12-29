@@ -58,6 +58,8 @@ export function Overview() {
 
   const src = sources.data ?? [];
   const byKind = (k: Source["kind"]) => src.filter((s) => s.kind === k).reduce((a, s) => a + s.monthly_gross_cents, 0);
+  // Monthly pay as an hourly wage: 40 hours a week, 52 weeks a year.
+  const perHour = (monthly: number) => (monthly * 12) / (40 * 52);
   const gross = src.reduce((a, s) => a + s.monthly_gross_cents, 0);
   const giftAvg = (gifts.data ?? []).filter((g) => !g.partner_id || !aimsIds.has(g.partner_id)).reduce((a, g) => a + g.amount_cents, 0) / 3;
 
@@ -120,6 +122,8 @@ export function Overview() {
             <tfoot>
               <tr className="tot"><td>Total income</td><td /><td className="num r">{money(gross - byKind("housing_allowance"))}</td></tr>
               {byKind("housing_allowance") > 0 && <tr><td>Clergy housing allowance (not counted as income)</td><td /><td className="num r">{money(byKind("housing_allowance"))}</td></tr>}
+              <tr><td>Per hour, at 40 hours a week</td><td /><td className="num r">{money(perHour(gross - byKind("housing_allowance")))}</td></tr>
+              {byKind("housing_allowance") > 0 && <tr><td>Per hour with the housing allowance</td><td /><td className="num r">{money(perHour(gross))}</td></tr>}
               <tr><td className="muted">Actually deposited (3-month average)</td><td /><td className="num r muted">{txs.data ? money(costs.moneyIn) : "…"}</td></tr>
             </tfoot>
           )}
