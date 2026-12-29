@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
-import { money, monthKey, shortDate } from "@/lib/format";
+import { addMonths, money, monthKey, monthLabel, shortDate } from "@/lib/format";
 import { activePledge, pname, type Gift, type Task } from "@/lib/partners";
 import { AddTask, TaskRow, ThankRow } from "@/components/PartnerBits";
 import { GiftCardRow, type GiftCard } from "@/components/GiftCards";
@@ -61,7 +61,10 @@ function Partners() {
   const payNow = support && recentPay.length ? Math.round(support.afterTax(recentPay.reduce((t, x) => t + x.net_pay_cents, 0) * (2 / recentPay.length))) : null;
   const fits = payNow != null && payNow >= budgetNeed;
   const m = monthKey();
-  const thisMonth = G.filter((g) => g.gift_date >= m && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
+  // What partners have given, never counting AIMS's own money.
+  const fromPartners = (from: string, to = "9999") => G.filter((g) => g.gift_date >= from && g.gift_date < to && notAims(g.partner_id)).reduce((s, g) => s + g.amount_cents, 0);
+  const lastM = addMonths(m, -1), year = m.slice(0, 4);
+  const thisMonth = fromPartners(m), lastMonth = fromPartners(lastM, m), thisYear = fromPartners(`${year}-01-01`);
   const lastGift = useMemo(() => { const x = new Map<string, string>(); for (const g of G) if (g.partner_id && !x.has(g.partner_id)) x.set(g.partner_id, g.gift_date); return x; }, [G]);
   const monthlyIds = support?.monthlyIds ?? new Set<string>();
 
@@ -185,6 +188,12 @@ function Partners() {
       <div className="card row-list wrap-subs">
         <div className="li"><b>Your monthly money</b></div>
         <div className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+          <span style={{ fontSize: 24 }}>🤝</span>
+          <div className="grow"><div className="sub">Given by partners this month (not counting AIMS)</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{gifts.data ? money(thisMonth, true) : "…"}</div>
+            <div className="sub">{gifts.data ? `${monthLabel(lastM)}: ${money(lastMonth, true)} · ${year} so far: ${money(thisYear, true)}` : "Adding it up…"}</div></div>
+        </div>
+        <div className="li" style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 24 }}>💵</span>
           <div className="grow"><div className="sub">Coming in now</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{payNow != null ? `${money(payNow, true)} a month` : support && stmts.data ? "Bring in an AIMS statement" : "…"}</div>
@@ -221,7 +230,6 @@ function Partners() {
               </div>
             </div>
           ) : <button className="linklike small" style={{ justifySelf: "start" }} onClick={() => setShowGoal(true)}>How is this worked out?</button>}
-          <div className="sub">{gifts.data ? money(thisMonth, true) : "…"} from partners so far this month</div>
         </div>
       </div>
 
