@@ -273,6 +273,7 @@ function Partners() {
       <div className="card row-list">
         <div className="li"><b>Admin</b><div className="sub">Statements and paperwork</div></div>
         <Link href="/partners/import/" className="li">Bring in AIMS statements ›</Link>
+        <Link href="/partners/import/old-sheet/" className="li">Bring in the 2017–2018 ACTS sheet (one time) ›</Link>
         <Link href="/partners/statements/" className="li" style={missingCount > 0 ? { color: "var(--amb)" } : undefined}>{new Date().getFullYear()} statements{missingCount > 0 ? ` · ${missingCount} missing` : ""}{stmts.data?.[0] ? ` · last payday ${shortDate(stmts.data[0].pay_date)}` : ""} ›</Link>
         <Link href="/partners/missing/" className="li">Missed monthly gifts ›</Link>
         <Link href="/partners/year-end/" className="li">Year-end thank-yous ›</Link>
