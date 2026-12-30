@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "./data";
-import { monthKey } from "./format";
+import { addMonths, monthKey } from "./format";
 import { activePledge, pname, today, type Partner, type Pledge } from "./partners";
 
 // One place that works out partner support, so Partners, Our finances and Year in review always agree.
@@ -59,4 +59,20 @@ export function useSupport() {
     housing: housing.data!.reduce((t, x) => t + x.monthly_gross_cents, 0),
   }) : null;
   return { partners, pledges, settings, aimsIds, now };
+}
+
+// Personal support: what partners have given each month, never counting AIMS's own money. Newest month first.
+export type GivingMonth = { month: string; given_cents: number; gifts: number; givers: number };
+export function givingTotals(rows: GivingMonth[], m = monthKey()) {
+  const at = (k: string) => rows.find((r) => r.month === k)?.given_cents ?? 0;
+  const year = m.slice(0, 4);
+  return {
+    thisMonth: at(m), lastMonth: at(addMonths(m, -1)), lastMonthKey: addMonths(m, -1), year,
+    thisYear: rows.filter((r) => r.month.startsWith(year)).reduce((t, r) => t + Number(r.given_cents), 0),
+    allTime: rows.reduce((t, r) => t + Number(r.given_cents), 0),
+    since: rows.length ? rows[rows.length - 1].month : null,
+  };
+}
+export function usePartnerGiving() {
+  return useQuery<GivingMonth[]>("partner_giving_months", (sb) => sb.rpc("pf_partner_giving_months"));
 }
