@@ -15,6 +15,7 @@ import { MoveSheet, type Option } from "@/components/MoveSheet";
 import { GiftCardHint, GiftCardsToUse, type GiftCard } from "@/components/GiftCards";
 import { EmergencyCard, GoalCard, GoalSheet, type GoalBalance } from "@/components/Goals";
 import { PersonalCard, type PersonalBalance } from "@/components/Personal";
+import { PledgeBar } from "@/components/PledgeBar";
 type SubsBalance = { fund_id: string; carried_cents: number; budget_cents: number; spent_cents: number };
 
 type MoveRow = { id: string; from_fund: string | null; to_fund: string; amount_cents: number; kind: string; note: string | null; created_at: string };
@@ -106,6 +107,7 @@ export default function Budget() {
           <button className="btn ghost sm" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button>
         </div>
       </div>
+      {month === monthKey() && <PledgeBar />}
       <div className="btn-row" style={{ flexWrap: "wrap" }}><Link className="btn" href={`/budget/purchases/${month === monthKey() ? "" : `?month=${month}`}`}>🧾 All transactions</Link><Link className="btn" href="/budget/money/">💵 Where our money is</Link></div>
 
       <div className={`block ${allGood || !loaded ? "b-euc" : "b-butter"}`} style={{ padding: 18, gap: 6 }}>
