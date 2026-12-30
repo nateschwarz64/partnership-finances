@@ -13,6 +13,7 @@ import { givingTotals, usePartnerGiving, useSupport } from "@/lib/support";
 import { isThisWeek } from "@/lib/week";
 import { WeekCare } from "@/components/Week";
 import { PartnerChanges } from "@/components/PartnerChanges";
+import { GratitudeCard } from "@/components/Gratitude";
 
 type Filter = "all" | "monthly" | "occasional" | "prays" | "quiet" | "signal" | "email" | "both" | "neither" | "unheard";
 const FILTERS: [Filter, string][] = [["all", "Everyone"], ["monthly", "Monthly"], ["occasional", "Occasional"], ["prays", "Prays"], ["quiet", "Not in touch lately"]];
@@ -194,6 +195,8 @@ function Partners() {
         {tasks.data && !later.length && !addingTask && <div className="li muted small">Nothing after this week yet.</div>}
         <Link href="/partners/rules/" className="li">How often we reach out ›</Link>
       </div>
+
+      <GratitudeCard partners={partners.data ?? []} households={households.data ?? []} />
 
       <div className="card row-list wrap-subs">
         <div className="li"><b>Your monthly money</b></div>

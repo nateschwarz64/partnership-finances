@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { refreshAll, toast, toastError, useQuery } from "@/lib/data";
 import { NOTE_ICON, TOUCH, iAm, logTouch, markThanked, touchOf, whatHappened, whoAmI, type Person } from "@/lib/week";
 import { hideRow, removeRow } from "@/lib/removed";
-import { money, shortDate } from "@/lib/format";
+import { money, monthLabel, shortDate } from "@/lib/format";
 import { NOTE_KINDS, activePledge, pname, today, type Gift, type Household, type PNote, type Partner, type Pledge, type Task } from "@/lib/partners";
 import { AddTask, TaskRow } from "@/components/PartnerBits";
 import { PartnerSearch } from "@/components/PartnerSearch";
@@ -243,7 +243,7 @@ function PartnerView({ id, startTab }: { id: string; startTab: "rel" | "admin" }
       <button className="card" style={{ padding: 12, display: "flex", gap: 10, alignItems: "center", textAlign: "left", width: "100%" }} onClick={() => setTab("admin")}>
         <div className="grow">
           <div className="t">💵 {monthly ? `${money(monthly, true)} a month` : G.length ? "Gives now and then" : "No gifts yet"}{thisYear ? ` · ${money(thisYear, true)} this year` : ""}</div>
-          <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} on ${shortDate(G[0].gift_date)}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}</div>
+          <div className="sub">{G[0] ? `Last gift ${money(G[0].amount_cents, true)} on ${shortDate(G[0].gift_date)}${G[0].thanked_at ? "" : " · not thanked yet"}` : "Log a gift on Giving & admin"}{lifetime ? ` · ${money(lifetime, true)} in all` : ""}{G.length ? ` · giving since ${monthLabel(G[G.length - 1].gift_date.slice(0, 7) + "-01")}` : ""}</div>
         </div><span className="muted">›</span>
       </button>
       {!editing && (P.family || (P.aliases ?? []).length > 0 || P.how_met || P.church || P.birthday || P.anniversary || members.length > 0) && (
