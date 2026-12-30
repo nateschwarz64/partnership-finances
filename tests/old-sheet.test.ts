@@ -11,7 +11,7 @@ const FILE = [
   "Pat Nobody\t\t\t\t\t\t\t",
 ].join("\n");
 
-test("reads the old sheet and brings it in once, dated Jan 1, 2017", async () => {
+test("reads the old sheet and brings it in once: monthly rows are 15 months from Jan 2017", async () => {
   const g = parseOldSheet(parseCsv(FILE));
   expect(g.map((x) => [x.first, x.last, x.amount_cents, x.monthly])).toEqual([["Jane", "Doe", 5000, true], ["Sam", "Example", 10000, false]]);
   expect(g[1].memo).toContain("Not through ACTS");
@@ -19,8 +19,15 @@ test("reads the old sheet and brings it in once, dated Jan 1, 2017", async () =>
   const { id } = await one<{ id: string }>(db, "insert into public.pf_partners (first_name, last_name) values ('Jane', 'Doe') returning id");
   const send = g.map((x) => ({ ...x, partner_id: x.last === "Doe" ? id : null, new_partner: x.last !== "Doe" }));
   const run = () => as(db, NATE, () => one<{ r: Record<string, number> }>(db, "select public.pf_import_old_sheet($1::jsonb) r", [JSON.stringify(send)]));
-  expect((await run()).r).toMatchObject({ added: 2, created: 1, skipped: 0 });
-  expect((await run()).r).toMatchObject({ added: 0, created: 0, skipped: 2 });
-  expect(await rows(db, "select donor_name, gift_date::text d, kind, source from public.pf_gifts order by 1")).toEqual([
-    { donor_name: "Jane Doe", d: "2017-01-01", kind: "monthly", source: "ACTS" }, { donor_name: "Sam Example", d: "2017-01-01", kind: "one_time", source: "Direct (ACTS years)" }]);
+  expect((await run()).r).toMatchObject({ added: 16, created: 1, skipped: 0 });
+  expect((await run()).r).toMatchObject({ added: 0, created: 0, skipped: 16 });
+  const summary = "select donor_name, kind, source, count(*)::int n, min(gift_date)::text first, max(gift_date)::text last, count(distinct partner_id)::int people from public.pf_gifts group by 1, 2, 3 order by 1";
+  const want = [
+    { donor_name: "Jane Doe", kind: "monthly", source: "ACTS", n: 15, first: "2017-01-01", last: "2018-03-01", people: 1 },
+    { donor_name: "Sam Example", kind: "one_time", source: "Direct (ACTS years)", n: 1, first: "2017-01-01", last: "2017-01-01", people: 1 }];
+  expect(await rows(db, summary)).toEqual(want);
+  // Brought in before as one gift each (the first version): the monthly one grows to 15, nothing doubles.
+  await db.exec("delete from public.pf_gifts where import_key like '%:m%' and import_key not like '%:m01'; update public.pf_gifts set import_key = replace(import_key, ':m01', '');");
+  expect((await run()).r).toMatchObject({ added: 14, created: 0 });
+  expect(await rows(db, summary)).toEqual(want);
 });

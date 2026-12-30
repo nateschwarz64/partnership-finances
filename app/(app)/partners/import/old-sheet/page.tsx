@@ -74,7 +74,7 @@ export default function ImportOldSheet() {
       <div className="page-head"><div>
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>Bring in the 2017–2018 ACTS sheet</h1>
-        <p className="muted">There are no dates on it, so each gift is saved on Jan 1, 2017, with a note that says so. They're marked as given through ACTS. The file stays between your device and your database.</p>
+        <p className="muted">There are no dates on it, so a one-time gift is saved on Jan 1, 2017, and a monthly one as 15 gifts, Jan 2017 to Mar 2018, with a note that says so. They're marked as given through ACTS. The file stays between your device and your database.</p>
       </div></div>
       <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
         <b>{gifts.length ? "Choose a different file" : "Choose the file (.csv or .xlsx)"}</b>
@@ -84,8 +84,8 @@ export default function ImportOldSheet() {
       {gifts.length > 0 && (
         <>
           <div className="card row-list">
-            <div className="li"><b>{gifts.length} gifts · {money(gifts.reduce((s, g) => s + g.amount_cents, 0))}</b>
-              <div className="sub">{gifts.filter((g) => g.monthly).length} monthly, {gifts.filter((g) => !g.monthly).length} one-time or other</div></div>
+            <div className="li"><b>{gifts.length} rows · {money(gifts.reduce((s, g) => s + g.amount_cents * (g.monthly ? 15 : 1), 0))} in all</b>
+              <div className="sub">{gifts.filter((g) => g.monthly).length} monthly (15 months each), {gifts.filter((g) => !g.monthly).length} one-time or other</div></div>
           </div>
           <div className="card row-list">
             <div className="li"><b>{names.length} people</b><div className="sub">Check who each one is. Gifts go to that partner.</div>
@@ -114,7 +114,7 @@ export default function ImportOldSheet() {
             <PartnerSearch partners={P} start={current.last || current.first} title={`Who is ${current.label}?`}
               onPick={(v) => { if (v) setPicks({ ...picks, [current.key]: v }); setPicking(null); }} />
           )}
-          <div className="btn-row"><button className="btn pri" disabled={!!busy} onClick={save}>{busy ?? `Save ${gifts.length} gifts`}</button>
+          <div className="btn-row"><button className="btn pri" disabled={!!busy} onClick={save}>{busy ?? "Save"}</button>
             <button className="btn ghost" onClick={() => { setGifts([]); setPicks({}); }}>Start over</button></div>
         </>
       )}
