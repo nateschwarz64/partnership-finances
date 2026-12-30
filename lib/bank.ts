@@ -6,8 +6,11 @@ export type BankRow = {
   amount_cents: number; description: string; memo: string | null;
 };
 
+// Commas, or tabs when the first line has tabs and no commas (a file saved as "tab separated").
 export function parseCsv(text: string): string[][] {
   text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/, 1)[0];
+  const sep = first.includes("\t") && !first.includes(",") ? "\t" : ",";
   const rows: string[][] = [];
   let row: string[] = [], field = "", q = false;
   const push = () => { row.push(field); field = ""; if (row.some((x) => x.trim() !== "")) rows.push(row); row = []; };
@@ -15,7 +18,7 @@ export function parseCsv(text: string): string[][] {
     const c = text[i];
     if (q) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; } else field += c; }
     else if (c === '"') q = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === sep) { row.push(field); field = ""; }
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; push(); }
     else field += c;
   }

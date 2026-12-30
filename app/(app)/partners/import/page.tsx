@@ -139,6 +139,7 @@ export default function ImportAims() {
         <Link href="/partners/" className="muted small">‹ Partners</Link>
         <h1>Bring in AIMS statements</h1>
         <p className="muted">Pick one payroll file, or a whole year&apos;s at once. They stay between your phone and your database.</p>
+        <p className="small"><Link href="/partners/import/history/">Have AIMS&apos;s list of every gift instead? Bring that in ›</Link></p>
       </div></div>
       <label className="card" style={{ padding: 16, display: "grid", gap: 6, cursor: "pointer" }}>
         <b>{files.length ? "Add more files" : "Choose files (.csv or .xlsx)"}</b>
